@@ -30,7 +30,9 @@ import world.gregs.voidps.network.GameServer
 import world.gregs.voidps.network.LoginServer
 import world.gregs.voidps.network.RegistrationServer
 import world.gregs.voidps.network.login.protocol.decoders
+import world.gregs.voidps.network.login.registration.RegistrationLimiter
 import world.gregs.voidps.web.WebServer
+import world.gregs.voidps.web.account.AccountService
 import java.nio.file.Paths
 import java.util.*
 import kotlin.concurrent.thread
@@ -44,6 +46,7 @@ import kotlin.system.exitProcess
 object Main {
 
     private val logger = InlineLogger()
+    private const val MIN_API_KEY_LENGTH = 32
     lateinit var server: GameServer
         private set
 
@@ -217,10 +220,7 @@ object Main {
         } else {
             logger.warn { "No webclient file found at path: $path; webclient disabled." }
             null
-        }
-        val webPort = Settings["web.server.port"].toInt()
-        val address = "localhost"
-        val webServer = WebServer(webclient, webPort, address, port, get<Storage>(), get<QuestDefinitions>(), cache)
+        val webServer = WebServer(webclient, webPort, address, port, get<Storage>(), get<QuestDefinitions>(), cache, apiKey, accounts)
         val scope = CoroutineScope(Dispatchers.IO)
         return scope.launch {
             startOptionalWebsite(true) {
@@ -230,5 +230,11 @@ object Main {
                 }
             }
         }
+    }
+
+    private fun accountService(): AccountService {
+        val limit = Settings["web.api.registration.maxPerIP", 3]
+        val minutes = Settings["web.api.registration.windowMinutes", 60L]
+        return AccountService(get(), get(), get(), get(), RegistrationLimiter(limit, minutes * 60_000L))
     }
 }

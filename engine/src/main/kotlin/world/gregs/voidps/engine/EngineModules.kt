@@ -42,6 +42,7 @@ fun engineModule(files: ConfigFiles) = module {
     single { AccountDefinitionsReloader(get(), get(), get()) }
     // IO
     single { PlayerAccountLoader(get(), get(), get(), get(), get(), Contexts.Game) }
+    single { AccountStorage(OfflineStorage(get()), get(), get(), Contexts.Game) }
     // Map
     single { DynamicZones(get()) }
     single(createdAtStart = true) { CanoeDefinitions().load(files.find(Settings["map.canoes"])) }
