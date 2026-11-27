@@ -88,3 +88,44 @@ spawn_areas = ["poh_hosting_rimmington"]
 refill = true
 restock_on_death = false
 roles = ["bot_roles.poh_host", "bot_roles.poh_advertiser", "bot_roles.poh_guest", "bot_roles.poh_social"]
+
+[.world]
+count_setting = "bots.count"
+spawn_seconds_setting = "bots.spawnSeconds"
+spawn_areas = ["lumbridge_teleport", "varrock_teleport", "draynor_bank", "camelot_teleport"]
+saved = true
+starter_items = [["coins", 10000]]
+
+[.clan_wars_ffa_safe]
+mode = "weighted"
+count_setting = "bots.combat.clan_wars_ffa_safe.count"
+spawn_seconds = 10
+spawn_seconds_setting = "bots.combat.clan_wars_ffa_safe.spawnSeconds"
+spawn_areas = ["clan_wars_teleport"]
+refill = true
+restock_areas = ["clan_wars_teleport"]
+roles = [
+    "bot_roles.clan_wars_safe_zerker",
+    "bot_roles.clan_wars_safe_dharoker",
+    "bot_roles.clan_wars_safe_ags_main",
+    "bot_roles.clan_wars_safe_obby_pure",
+    "bot_roles.clan_wars_safe_msb_pure",
+    "bot_roles.clan_wars_safe_karils_tank",
+    "bot_roles.clan_wars_safe_ancient_tank",
+    "bot_roles.clan_wars_safe_ancient_hybrid",
+]
+
+[.clan_wars_ffa_dangerous]
+mode = "weighted"
+count_setting = "bots.combat.clan_wars_ffa_dangerous.count"
+spawn_seconds = 10
+spawn_seconds_setting = "bots.combat.clan_wars_ffa_dangerous.spawnSeconds"
+spawn_areas = ["clan_wars_teleport"]
+refill = true
+restock_areas = ["clan_wars_teleport"]
+roles = [
+    "bot_roles.clan_wars_dangerous_melee",
+    "bot_roles.clan_wars_dangerous_ranged",
+    "bot_roles.clan_wars_dangerous_magic",
+    "bot_roles.clan_wars_dangerous_hybrid",
+]

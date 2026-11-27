@@ -51,6 +51,26 @@ data class Bot(val player: Player) : Character by player {
      */
     var standIn: Boolean = false
 
+    /**
+     * Id of the [content.bot.allocation.BotSpawnStrategy] this bot was spawned by
+     */
+    var allocation: String? = null
+
+    /**
+     * Id of the fixed [content.bot.allocation.BotRole] given by a weighted allocation
+     */
+    var role: String? = null
+
+    /**
+     * Id of the loadout this bot was provisioned with, preferred whenever an activity offers it
+     */
+    var loadout: String? = null
+
+    /**
+     * Skill levels rolled from the bot's build, re-applied when the bot is re-provisioned
+     */
+    var buildLevels: Map<Skill, Int> = emptyMap()
+
     fun noTask() = frames.isEmpty()
 
     /**
