@@ -75,8 +75,7 @@ class PlayerDeath : Script {
                 }
                 val tile = tile.copy()
                 set("death_tile", tile)
-                retribution(this)
-                wrath(this)
+                deathPrayers(this)
                 message("Oh dear, you are dead!")
                 anim("human_death")
                 queue.clear()
@@ -204,6 +203,22 @@ class PlayerDeath : Script {
     }
 
     // TODO get correct graphic heights, delays and curves
+
+    /**
+     * The player is already flagged as dead by the time these go off, which stops them from attacking or damaging anyone
+     */
+    fun deathPrayers(source: Player) {
+        if (!source.praying("retribution") && !source.praying("wrath")) {
+            return
+        }
+        source.dead = false
+        try {
+            retribution(source)
+            wrath(source)
+        } finally {
+            source.dead = true
+        }
+    }
 
     fun retribution(source: Player) {
         if (!source.praying("retribution")) {

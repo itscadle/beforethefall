@@ -45,7 +45,7 @@ sealed class ActionParser {
 
     object InteractPlayerParser : ActionParser() {
         override val required = setOf("option")
-        override val optional = setOf("delay", "success", "radius", "loot_over_value", "loot_strategy", "area")
+        override val optional = setOf("delay", "success", "radius", "loot_over_value", "loot_strategy", "area", "chase", "priority")
 
         override fun parse(map: Map<String, Any>): BotAction {
             val option = map["option"] as String
@@ -56,31 +56,60 @@ sealed class ActionParser {
             val lootOverValue = map["loot_over_value"] as? Int ?: 0
             val lootStrategy = BotLootStrategy.of(map["loot_strategy"] as? String)
             val area = map["area"] as? String
-            return BotFightPlayer(delay, success, radius, lootOverValue, lootStrategy, area)
+            val chase = requirement(map, "chase").singleOrNull()
+            val priority = requirement(map, "priority").singleOrNull()
+            return BotFightPlayer(delay, success, radius, lootOverValue, lootStrategy, area, chase, priority)
+        }
+    }
+
+    object InterceptParser : ActionParser() {
+        override val required = setOf("priority")
+        override val optional = setOf("radius", "if", "chase")
+
+        override fun parse(map: Map<String, Any>): BotAction {
+            val priority = requirement(map, "priority").single()
+            val radius = map["radius"] as? Int ?: 10
+            radiusCheck(radius)
+            return BotIntercept(priority, radius, requirement(map, "if").singleOrNull(), requirement(map, "chase").singleOrNull())
+        }
+    }
+
+    object ClearBarricadeParser : ActionParser() {
+        override val optional = setOf("id", "radius", "stuck_ticks", "if")
+
+        override fun parse(map: Map<String, Any>): BotAction {
+            val radius = map["radius"] as? Int ?: 2
+            radiusCheck(radius)
+            return BotClearBarricade(
+                id = map["id"] as? String ?: "castle_wars_barricade_*",
+                radius = radius,
+                stuckTicks = map["stuck_ticks"] as? Int ?: 6,
+                condition = requirement(map, "if").singleOrNull(),
+            )
         }
     }
 
     object PrayParser : ActionParser() {
         override val required = setOf("id")
-        override val optional = setOf("if")
+        override val optional = setOf("if", "cooldown")
 
         override fun parse(map: Map<String, Any>): BotAction {
             val id = map["id"] as String
             val condition = requirement(map, "if").singleOrNull()
-            return BotPray(id, condition, map["cooldown"] as? Int ?: 0)
+            return BotPray(id, condition, (map["cooldown"] as? Number)?.toInt() ?: 0)
         }
     }
 
     object SpecAttackParser : ActionParser() {
-        override val required = setOf("weapon", "fallback")
-        override val optional = setOf("min_energy", "if")
+        override val optional = setOf("weapon", "fallback", "min_energy", "if", "chance")
 
         override fun parse(map: Map<String, Any>): BotAction {
-            val weapon = map["weapon"] as String
-            val fallback = map["fallback"] as String
+            val weapon = map["weapon"] as? String ?: ""
+            val fallback = map["fallback"] as? String ?: ""
+            require(weapon.isEmpty() == fallback.isEmpty()) { "spec_attack needs both 'weapon' and 'fallback', or neither for the wielded weapon, in $map." }
             val minEnergy = map["min_energy"] as? Int ?: 250
             val condition = requirement(map, "if").singleOrNull()
-            return BotSpecAttack(weapon, fallback, minEnergy, condition)
+            return BotSpecAttack(weapon, fallback, minEnergy, condition, map["chance"] as? Int ?: 100)
         }
     }
 
@@ -129,7 +158,7 @@ sealed class ActionParser {
     }
 
     object CastSpellParser : ActionParser() {
-        override val optional = setOf("delay", "success", "radius", "family", "kite", "area")
+        override val optional = setOf("delay", "success", "radius", "family", "kite", "area", "priority")
 
         override fun parse(map: Map<String, Any>): BotAction {
             val delay = map["delay"] as? Int ?: 0
@@ -138,7 +167,8 @@ sealed class ActionParser {
             val family = map["family"] as? String ?: "ice"
             val kite = map["kite"] as? Boolean ?: true
             val area = map["area"] as? String
-            return BotCastSpell(delay, success, radius, family, kite, area)
+            val priority = requirement(map, "priority").singleOrNull()
+            return BotCastSpell(delay, success, radius, family, kite, area, priority)
         }
     }
 
@@ -155,6 +185,12 @@ sealed class ActionParser {
             val condition = requirement(map, "if").singleOrNull()
             return BotSwitchSetup(equipment, condition)
         }
+    }
+
+    object EquipLoadoutParser : ActionParser() {
+        override val optional = setOf("if")
+
+        override fun parse(map: Map<String, Any>): BotAction = BotEquipLoadout(requirement(map, "if").singleOrNull())
     }
 
     object SwitchLoadoutParser : ActionParser() {
@@ -237,6 +273,24 @@ sealed class ActionParser {
         }
     }
 
+    object ItemOnNpcParser : ActionParser() {
+        override val required = setOf("id", "npc")
+        override val optional = setOf("radius", "delay", "if", "success")
+
+        override fun parse(map: Map<String, Any>): BotAction {
+            val radius = map["radius"] as? Int ?: 10
+            radiusCheck(radius)
+            return BotItemOnNpc(
+                item = map["id"] as String,
+                id = map["npc"] as String,
+                radius = radius,
+                delay = map["delay"] as? Int ?: 0,
+                condition = requirement(map, "if").singleOrNull(),
+                success = requirement(map, "success").singleOrNull(),
+            )
+        }
+    }
+
     object ItemOnObjectParser : ActionParser() {
         override val required = setOf("id", "object")
         override val optional = setOf("success", "delay")
@@ -281,7 +335,7 @@ sealed class ActionParser {
 
     object InteractFloorItemParser : ActionParser() {
         override val required = setOf("option", "id", "success")
-        override val optional = setOf("delay", "radius", "x", "y")
+        override val optional = setOf("delay", "radius", "x", "y", "if")
 
         override fun parse(map: Map<String, Any>): BotAction {
             val option = map["option"] as String
@@ -291,14 +345,14 @@ sealed class ActionParser {
             val radius = map["radius"] as? Int ?: 10
             val x = map["x"] as? Int
             val y = map["y"] as? Int
-            return BotInteractFloorItem(option, id, delay, success, radius, x, y)
+            return BotInteractFloorItem(option, id, delay, success, radius, x, y, requirement(map, "if").singleOrNull())
         }
     }
 
     object GoToParser : ActionParser() {
-        override val optional = setOf("area", "nearest")
+        override val optional = setOf("area", "nearest", "if", "spread", "scatter")
         override fun parse(map: Map<String, Any>) = when {
-            map.containsKey("area") -> BotGoTo(map["area"] as String)
+            map.containsKey("area") -> BotGoTo(map["area"] as String, requirement(map, "if").singleOrNull(), map["spread"] as? Boolean ?: false, map["scatter"] as? Boolean ?: false)
             map.containsKey("nearest") -> BotGoToNearest(map["nearest"] as String)
             else -> error("Expected field 'area' or 'nearest', but got '${map["area"]}'")
         }
@@ -312,7 +366,13 @@ sealed class ActionParser {
 
     object WaitParser : ActionParser() {
         override val required = setOf("ticks")
-        override fun parse(map: Map<String, Any>) = BotWait(map["ticks"] as Int)
+        override val optional = setOf("if", "max_ticks")
+        override fun parse(map: Map<String, Any>): BotWait {
+            val ticks = map["ticks"] as Int
+            val max = map["max_ticks"] as? Int ?: ticks
+            require(max >= ticks) { "Wait max_ticks must be at least ticks." }
+            return BotWait(ticks, condition = requirement(map, "if").singleOrNull(), maxTicks = max)
+        }
     }
 
     object StealingCreationParser : ActionParser() {
@@ -409,6 +469,7 @@ sealed class ActionParser {
             "object" to InteractObjectParser,
             "floor_item" to InteractFloorItemParser,
             "item_on_object" to ItemOnObjectParser,
+            "item_on_npc" to ItemOnNpcParser,
             "item_on_item" to ItemOnItemParser,
             "go_to" to GoToParser,
             "tile" to WalkToParser,
@@ -417,13 +478,18 @@ sealed class ActionParser {
             "interface" to InterfaceParser,
             "jewellery_teleport" to JewelleryTeleportParser,
             "pray" to PrayParser,
+            "clear_barricade" to ClearBarricadeParser,
+            "intercept" to InterceptParser,
             "spec_attack" to SpecAttackParser,
             "drink_potion" to DrinkPotionParser,
             "eat" to EatFoodParser,
+            "summon_familiar" to SummonFamiliarParser,
+            "pickup_ammo" to PickupAmmoParser,
             "cast_vengeance" to CastVengeanceParser,
             "cast_spell" to CastSpellParser,
             "switch_setup" to SwitchSetupParser,
             "switch_loadout" to SwitchLoadoutParser,
+            "equip_loadout" to EquipLoadoutParser,
             "retreat" to RetreatParser,
             "interface_close" to CloseInterfaceParser,
             "continue" to DialogueParser,

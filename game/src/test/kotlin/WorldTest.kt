@@ -317,6 +317,9 @@ abstract class WorldTest : KoinTest {
             properties["stealingCreation.botTeamSize"] = "0"
             properties["events.evilTree.botCount"] = 0
             properties["bots.minigame.barbarian_assault.max"] = "0"
+            properties["bots.combat.clan_wars_ffa_safe.count"] = 0
+            properties["bots.combat.clan_wars_ffa_dangerous.count"] = 0
+            properties["bots.minigame.castle_wars.count"] = 0
             properties.remove("world.id")
             properties.remove("world.name")
             properties

@@ -45,6 +45,9 @@ data class BotPickupAmmo(val radius: Int = 8, val condition: Condition? = null, 
             return null
         }
         player[COOLDOWN] = tick
+        if (!FloorItems.any(player.tile, radius, ammo.id)) {
+            return null
+        }
         val ignored: MutableMap<Int, Int> = player.getOrPut(IGNORED) { mutableMapOf() }
         ignored.values.removeIf { it <= tick }
         for (tile in Spiral.spiral(player.tile, radius)) {

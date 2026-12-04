@@ -114,9 +114,18 @@ sealed class Condition(val priority: Int) {
             "target_hp_percent" -> parseTargetHpPercent(list)
             "target_frozen" -> parseTargetFrozen(list)
             "pvp_retreat_needed" -> BotPvpRetreatNeeded()
-            "not" -> BotNotCondition(parseChildren(list, "not").single())
+            "boldness" -> BotBoldness(list.single()["percent"] as? Int ?: 50)
+            "praying" -> parsePraying(list)
+            "target" -> BotTarget(parseChildren(list, "target").single())
+            "target_fighting_back" -> BotTargetFightingBack
+            "target_combat_difference" -> parseTargetCombatDifference(list)
+            "enemies_nearby" -> parseEnemiesNearby(list)
+            "npc_nearby" -> parseNpcNearby(list)
+            "floor_item_nearby" -> parseFloorItemNearby(list)
+            "object_nearby" -> parseObjectNearby(list)
             "any" -> BotAnyCondition(parseChildren(list, "any"))
             "all" -> BotAllCondition(parseChildren(list, "all"))
+            "not" -> BotNotCondition(parseChildren(list, "not").single())
             else -> null
         }
 
@@ -125,8 +134,7 @@ sealed class Condition(val priority: Int) {
             val children = mutableListOf<Condition>()
             for (map in list) {
                 val key = map.keys.singleOrNull() ?: error("$type child must be single-key map: $map")
-                val value = map[key]
-                val subList: List<Map<String, Any>> = when (value) {
+                val subList: List<Map<String, Any>> = when (val value = map[key]) {
                     is Map<*, *> -> listOf(value as Map<String, Any>)
                     is List<*> -> value as List<Map<String, Any>>
                     else -> error("$type child value must be map or list: $map")
@@ -135,6 +143,36 @@ sealed class Condition(val priority: Int) {
                 children.add(child)
             }
             return children
+        }
+
+        private fun parseFloorItemNearby(list: List<Map<String, Any>>): Condition {
+            val map = list.single()
+            var min = map["min"] as? Int
+            val max = map["max"] as? Int
+            if (min == null && max == null) {
+                min = 1
+            }
+            return BotFloorItemNearby(id = map["id"] as String, radius = map["radius"] as? Int ?: 10, min = min, max = max)
+        }
+
+        private fun parseObjectNearby(list: List<Map<String, Any>>): Condition {
+            val map = list.single()
+            var min = map["min"] as? Int
+            val max = map["max"] as? Int
+            if (min == null && max == null) {
+                min = 1
+            }
+            return BotObjectNearby(id = map["id"] as String, radius = map["radius"] as? Int ?: 10, min = min, max = max)
+        }
+
+        private fun parseNpcNearby(list: List<Map<String, Any>>): Condition {
+            val map = list.single()
+            var min = map["min"] as? Int
+            val max = map["max"] as? Int
+            if (min == null && max == null) {
+                min = 1
+            }
+            return BotNpcNearby(id = map["id"] as String, radius = map["radius"] as? Int ?: 10, min = min, max = max)
         }
 
         private fun parseEnumSet(list: List<Map<String, Any>>): Set<String>? {
@@ -154,6 +192,30 @@ sealed class Condition(val priority: Int) {
             val max = (map["max"] as? Number)?.toDouble()
             if (min == null && max == null) return null
             return BotTargetHpPercent(min = min, max = max)
+        }
+
+        private fun parsePraying(list: List<Map<String, Any>>): Condition? {
+            val ids = strings(list.single()["id"]).toSet()
+            if (ids.isEmpty()) return null
+            return BotPraying(ids)
+        }
+
+        private fun parseTargetCombatDifference(list: List<Map<String, Any>>): Condition? {
+            val map = list.single()
+            val min = map["min"] as? Int
+            val max = map["max"] as? Int
+            if (min == null && max == null) return null
+            return BotTargetCombatDifference(min, max)
+        }
+
+        private fun parseEnemiesNearby(list: List<Map<String, Any>>): Condition {
+            val map = list.singleOrNull() ?: emptyMap()
+            var min = map["min"] as? Int
+            val max = map["max"] as? Int
+            if (min == null && max == null) {
+                min = 1
+            }
+            return BotEnemiesNearby(radius = map["radius"] as? Int ?: 10, min = min, max = max)
         }
 
         private fun parseTargetFrozen(list: List<Map<String, Any>>): Condition {
@@ -302,6 +364,7 @@ sealed class Condition(val priority: Int) {
                     id = map["id"] as String,
                     x = map["x"] as Int,
                     y = map["y"] as Int,
+                    level = map["level"] as? Int,
                 )
             }
             return null
