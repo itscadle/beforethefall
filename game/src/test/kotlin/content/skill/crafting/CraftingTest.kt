@@ -71,4 +71,25 @@ class CraftingTest : WorldTest() {
         assertEquals(1, player.inventory.count("leather_gloves"))
         assertEquals(37_224.0 + 27.6, player.experience.get(Skill.Crafting))
     }
+
+    @Test
+    fun `Mix primary dyes into secondary colours`() {
+        val mixes = mapOf(
+            "orange_dye" to ("red_dye" to "yellow_dye"),
+            "green_dye" to ("blue_dye" to "yellow_dye"),
+            "purple_dye" to ("blue_dye" to "red_dye"),
+        )
+        for ((result, dyes) in mixes) {
+            val player = createPlayer(Tile(3082, 3430))
+            player.inventory.add(dyes.first)
+            player.inventory.add(dyes.second)
+
+            player.itemOnItem(0, 1)
+            tick(3)
+
+            assertEquals(1, player.inventory.count(result), result)
+            assertEquals(0, player.inventory.count(dyes.first), result)
+            assertEquals(0, player.inventory.count(dyes.second), result)
+        }
+    }
 }

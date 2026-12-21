@@ -8,11 +8,8 @@ import world.gregs.voidps.engine.data.definition.ItemDefinitions
 import world.gregs.voidps.engine.entity.character.player.Player
 import world.gregs.voidps.engine.entity.character.player.skill.Skill
 import world.gregs.voidps.engine.entity.character.player.skill.level.Level
-import world.gregs.voidps.engine.entity.item.Item
-import world.gregs.voidps.engine.inv.add
 import world.gregs.voidps.engine.inv.equipment
 import world.gregs.voidps.engine.inv.inventory
-import world.gregs.voidps.engine.inv.transact.operation.AddItem.add
 import world.gregs.voidps.network.login.protocol.visual.update.player.EquipSlot
 
 /**
@@ -132,7 +129,7 @@ data class Loadout(
     fun grant(player: Player) {
         for (item in best(player).values + bestInventory(player)) {
             val id = item.primaryId ?: continue
-            player.bank.add(id, item.min ?: 1)
+            player.bank.transaction { addBotItem(id, item.min ?: 1) }
         }
     }
 

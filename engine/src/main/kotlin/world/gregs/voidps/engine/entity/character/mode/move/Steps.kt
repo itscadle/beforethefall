@@ -24,6 +24,11 @@ class Steps(
     var last = 0
     var blocked = false
 
+    /**
+     * Whether the last attempted step couldn't be taken
+     */
+    var blocked = false
+
     override val size: Int
         get() = count
 

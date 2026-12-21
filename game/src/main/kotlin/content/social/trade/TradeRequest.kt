@@ -4,6 +4,7 @@ import content.entity.player.modal.Tab
 import content.entity.player.modal.tab
 import content.minigame.barbarian_assault.penanceWave
 import content.minigame.duel_arena.duel
+import content.minigame.castle_wars.CastleWars
 import content.social.friend.friend
 import content.social.trade.Trade.getPartner
 import world.gregs.voidps.engine.Script
@@ -34,6 +35,10 @@ class TradeRequest : Script {
             }
             if (target.duel != null) {
                 message("Other player is busy at the moment.", ChatType.Trade)
+                return@playerOperate
+            }
+            if (CastleWars.opposingTeams(this, target)) {
+                message("You can't trade members of the opposing team.", ChatType.Trade)
                 return@playerOperate
             }
             val filter = target["trade_filter", "on"]

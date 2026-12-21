@@ -130,6 +130,10 @@ class Ammo(val ammoDefinitions: AmmoDefinitions, val weaponStyles: WeaponStyleDe
         if (ammo.id == "bone_bolts" && (weapon.id == "dorgeshuun_crossbow" || weapon.id == "zaniks_crossbow")) {
             return true
         }
+        // The chaotic crossbow fires every kind of bolt, including those made for other crossbows
+        if (weapon.id == "chaotic_crossbow" && ammo.id.contains("_bolts")) {
+            return true
+        }
         if (weapon.id.startsWith("bow_class_") && ammo.id != weapon.id.replace("bow_", "arrows_")) {
             return false
         }
