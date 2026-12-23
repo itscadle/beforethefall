@@ -3,6 +3,7 @@ package content.skill.firemaking
 import content.entity.obj.door.Door.isDoor
 import content.skill.summoning.familiarBoost
 import world.gregs.voidps.engine.Script
+import world.gregs.voidps.engine.data.definition.Areas
 import world.gregs.voidps.engine.client.instruction.handle.interactFloorItem
 import world.gregs.voidps.engine.client.message
 import world.gregs.voidps.engine.client.ui.closeDialogue
@@ -118,6 +119,10 @@ class Firemaking : Script {
     }
 
     private fun Player.canLightOn(tile: Tile): Boolean {
+        if (tile in Areas["falador_party_room"]) {
+            message("Lighting a fire in the party room would be a safety hazard!")
+            return false
+        }
         if (GameObjects.getLayer(tile, ObjectLayer.GROUND) != null || GameObjects.getLayer(tile, ObjectLayer.GROUND_DECORATION) != null || doorway(tile)) {
             message("You can't light a fire here.")
             return false
