@@ -4,6 +4,8 @@ import content.bot.Bot
 import content.bot.BotMetrics
 import content.entity.combat.Target
 import content.entity.combat.attacker
+import content.entity.combat.attackers
+import content.entity.combat.target
 import content.entity.combat.underAttack
 import content.skill.melee.weapon.Weapon
 import world.gregs.voidps.engine.entity.character.player.Player
@@ -39,7 +41,7 @@ class BotCombatContext(
          */
         operator fun invoke(bot: Bot, radius: Int = DEFAULT_RADIUS): BotCombatContext {
             val player = bot.player
-            val attacker = (player.attacker as? Player)?.takeIf { player.underAttack }
+            val attacker = if (player.underAttack) (player.attacker as? Player) ?: player.attackers.asReversed().filterIsInstance<Player>().firstOrNull { !it.dead && it.target == player } else null
             return BotCombatContext(
                 incomingAttackStyle = attacker?.let { categorize(it) },
                 spiralScanner = { scan(player, radius) },

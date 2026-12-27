@@ -2,6 +2,11 @@
 
 package content.bot
 
+import content.bot.allocation.BotProvisioner
+import content.bot.allocation.BotSpawnStrategy
+import content.bot.allocation.BotRole
+import content.bot.allocation.BotSpawns
+
 import com.github.michaelbull.logging.InlineLogger
 import content.bot.behaviour.action.BotSwitchLoadout
 import content.bot.behaviour.condition.BotEquipmentSetup
@@ -78,6 +83,23 @@ class BotCommands(
     val contexts = mutableListOf<CombatBotContext>()
 
     init {
+        // Minigame roles use the existing native bot account and activity system.
+        worldTimerStart("bot_allocations") { TimeUnit.SECONDS.toTicks(1) }
+        worldTimerTick("bot_allocations") {
+            val next = requests.entries.firstOrNull { it.value > 0 } ?: return@worldTimerTick Timer.CANCEL
+            val allocation = BotSpawns.getOrNull(next.key)
+            if (allocation == null) {
+                requests.remove(next.key)
+                return@worldTimerTick Timer.CONTINUE
+            }
+            val members = manager.bots.filter { it.allocation == allocation.id }
+            val role = allocation.allocate(members)
+            requests[next.key] = next.value - 1
+            if (role != null) {
+                spawnStealingCreationBot(allocation, role)
+            }
+            Timer.CONTINUE
+        }
         // Combat-bot contexts. New minigames register a CombatBotContext here so the generic
         // dispatchers below (playerDeath, entered, maintain timer, ::combatbots) pick them up
         // without touching this file.
@@ -333,6 +355,27 @@ class BotCommands(
         }
     }
 
+    private fun spawnStealingCreationBot(allocation: BotSpawnStrategy, role: BotRole) {
+        GlobalScope.launch(Contexts.Game) {
+            counter++
+            val name = pickBotName()
+            val spawn = Areas[allocation.config.spawnAreas.random(random)].random()
+            val player = Player(tile = spawn, accountName = name)
+            val bot = player.initBot()
+            bot.allocation = allocation.id
+            loader.connect(player, DummyClient(), viewport = Settings["development.bots.live", false])
+            setAppearance(player)
+            delay(3.milliseconds)
+            BotProvisioner(manager::activity).provision(bot, role, allocation.config.starterItems)
+            manager.add(bot)
+            bot.pinned = role.activity
+            bot.available.clear()
+            bot.available.add(role.activity)
+            manager.assign(bot, role.activity)
+            player.viewport?.loaded = true
+            player.running = true
+        }
+    }
     fun spawn() {
         GlobalScope.launch(Contexts.Game) {
             counter++
@@ -564,6 +607,26 @@ class BotCommands(
 
     companion object {
         private const val LOOT_PENDING_TICKS = 60
+
+        private val requests = mutableMapOf<String, Int>()
+
+        /**
+         * Spawns [count] more bots into [allocation], one a second, for content which decides for itself how many it needs
+         */
+        fun request(allocation: String, count: Int) {
+            if (count <= 0) {
+                return
+            }
+            requests[allocation] = (requests[allocation] ?: 0) + count
+            if (!World.timers.contains("bot_allocations")) {
+                World.timers.start("bot_allocations")
+            }
+        }
+
+        /**
+         * Bots of [allocation] still waiting to be spawned
+         */
+        fun requested(allocation: String): Int = requests[allocation] ?: 0
 
         private val NUMBERED_NAME = Regex("Bot \\d+")
     }

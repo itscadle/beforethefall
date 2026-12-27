@@ -8,6 +8,7 @@ import content.skill.summoning.pet.pet
 import content.skill.summoning.pet.updatePetInterface
 import net.pearx.kasechange.toLowerSpaceCase
 import org.rsmod.game.pathfinder.StepValidator
+import org.rsmod.game.pathfinder.collision.CollisionStrategies
 import world.gregs.voidps.cache.definition.data.NPCDefinition
 import world.gregs.voidps.engine.Script
 import world.gregs.voidps.engine.client.message
@@ -338,7 +339,12 @@ class Summoning : Script {
             renewSummoningPoints(target)
         }
 
-        itemOption("Summon", "*_pouch") { option ->
+        itemOption("Summon", "*_pouch,sacred_clay_pouch_class_*") { option ->
+            val blocked: String? = get("no_summoning_message")
+            if (blocked != null) {
+                message(blocked)
+                return@itemOption
+            }
             val familiarLevel = EnumDefinitions.get("summoning_pouch_levels").int(option.item.def.id)
             val familiarId = EnumDefinitions.get("summoning_familiar_ids").int(option.item.def.id)
             val summoningXp = option.item.def["summon_experience", 0.0]
@@ -358,7 +364,15 @@ class Summoning : Script {
                 message("You do not have enough summoning points to summon this familiar.")
                 return@itemOption
             }
+            val steps: StepValidator = get()
+            if (familiar.size > 1 && tile.spiral(familiar.size).asSequence().none { steps.canFit(it, CollisionStrategies.Normal, familiar.size, 0) }) {
+                message("The spirit in this pouch is too big to summon here. You will need to move to a larger area.")
+                return@itemOption
+            }
             summonFamiliar(familiar, false)
+            if (familiar["summoning_beast_of_burden_capacity", 0] > 0) {
+                message("Note: anything your familiar is carrying when it disappears will be placed on the floor.")
+            }
             inventory.remove(option.item.id)
             levels.drain(Skill.Summoning, summonCost)
             set("summoning_special_points_remaining", 60)

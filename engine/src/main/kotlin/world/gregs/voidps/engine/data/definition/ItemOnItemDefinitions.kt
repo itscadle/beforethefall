@@ -35,6 +35,7 @@ class ItemOnItemDefinitions {
                         var level = 1
                         var xp = 0.0
                         val requires = ObjectArrayList<Item>()
+                        val requiresOne = ObjectArrayList<Item>()
                         val oneOf = ObjectArrayList<Item>()
                         val remove = ObjectArrayList<Item>()
                         val add = ObjectArrayList<Item>()
@@ -60,6 +61,7 @@ class ItemOnItemDefinitions {
                                 "level" -> level = int()
                                 "xp" -> xp = double()
                                 "requires" -> itemList(requires)
+                                "requires_one" -> itemList(requiresOne)
                                 "one" -> itemList(oneOf)
                                 "remove" -> itemList(remove)
                                 "add" -> itemList(add)
@@ -86,6 +88,7 @@ class ItemOnItemDefinitions {
                             level = level,
                             xp = xp,
                             requires = requires,
+                            requiresOne = requiresOne,
                             one = oneOf,
                             remove = remove,
                             add = add,
@@ -104,13 +107,12 @@ class ItemOnItemDefinitions {
                             maximum = maximum,
                             members = members,
                         )
-                        requires.addAll(definition.one)
-                        requires.addAll(definition.remove)
-                        for (a in requires.indices) {
-                            for (b in requires.indices) {
+                        val items = requires + requiresOne + definition.one + definition.remove
+                        for (a in items.indices) {
+                            for (b in items.indices) {
                                 if (a != b) {
-                                    val one = requires[a]
-                                    val two = requires[b]
+                                    val one = items[a]
+                                    val two = items[b]
                                     val list = definitions.getOrPut(id(one, two)) { ObjectArrayList(2) }
                                     if (!list.contains(definition)) {
                                         list.add(definition)

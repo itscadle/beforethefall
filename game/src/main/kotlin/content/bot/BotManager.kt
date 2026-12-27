@@ -53,6 +53,7 @@ class BotManager(
 
     fun load(files: ConfigFiles): BotManager {
         loadBehaviours(files, activities, resolvers)
+        content.bot.allocation.BotSpawns.load { activities.containsKey(it) }
         validateAreas()
         reloadGroups()
         return this

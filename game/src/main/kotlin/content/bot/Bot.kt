@@ -13,6 +13,7 @@ import world.gregs.voidps.engine.data.definition.AreaDefinition
 import world.gregs.voidps.engine.data.definition.Areas
 import world.gregs.voidps.engine.entity.character.Character
 import world.gregs.voidps.engine.entity.character.player.Player
+import world.gregs.voidps.engine.entity.character.player.skill.Skill
 import java.util.Stack
 
 data class Bot(val player: Player) : Character by player {
@@ -34,6 +35,9 @@ data class Bot(val player: Player) : Character by player {
      * - [content.bot.BotManager.handleFail]: soft-fail on the pinned activity does not blacklist it.
      */
     var pinned: String? = null
+    var allocation: String? = null
+    var role: String? = null
+    var buildLevels: Map<Skill, Int> = emptyMap()
 
     fun noTask() = frames.isEmpty()
 

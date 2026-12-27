@@ -26,6 +26,10 @@ import world.gregs.voidps.engine.inv.transact.operation.RemoveItem.remove
 class Alchemy : Script {
     init {
         onItem("modern_spellbook:*_level_alchemy") { item, id ->
+            if (item.id.startsWith("sacred_clay_")) {
+                message("Alchemy spells have no effect on sacred clay.")
+                return@onItem
+            }
             if (item.def.contains("destroy")) {
                 message("This spell can not be cast on this item.")
                 return@onItem

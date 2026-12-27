@@ -7,6 +7,7 @@ import content.area.wilderness.inWilderness
 import content.entity.combat.hit.Hit
 import content.entity.combat.hit.directHit
 import content.entity.player.equip.Equipment
+import content.minigame.stealing_creation.StealingCreation
 import content.skill.magic.spell.spell
 import content.skill.melee.weapon.combatStyle
 import content.skill.ranged.ammo
@@ -25,6 +26,7 @@ import world.gregs.voidps.engine.entity.character.mode.interact.InteractOption
 import world.gregs.voidps.engine.entity.character.npc.NPC
 import world.gregs.voidps.engine.entity.character.npc.NPCs
 import world.gregs.voidps.engine.entity.character.player.Player
+import world.gregs.voidps.engine.entity.character.player.Players
 import world.gregs.voidps.engine.entity.character.player.combatLevel
 import world.gregs.voidps.engine.entity.character.player.equip.equipped
 import world.gregs.voidps.engine.entity.character.player.skill.Skill
@@ -32,7 +34,7 @@ import world.gregs.voidps.engine.entity.item.Item
 import world.gregs.voidps.network.login.protocol.visual.update.player.EquipSlot
 
 object Target {
-    fun attackable(source: Character, target: Character, message: Boolean = true): Boolean {
+    fun attackable(source: Character, target: Character, message: Boolean = true, deathPrayer: Boolean = false): Boolean {
         if (target is NPC) {
             if (target.id.startsWith("door_support") && NPCDefinitions.get(target.id).options[1] == "Destroy") {
                 return true
@@ -76,8 +78,17 @@ object Target {
         if (source.tile.level != target.tile.level) {
             return false
         }
-        if (source.dead || target.dead || source["logged_out", false] || target["logged_out", false]) {
+        if ((source.dead && !deathPrayer) || target.dead || source["logged_out", false] || target["logged_out", false]) {
             return false
+        }
+        if (source is NPC && target is Player && StealingCreation.controller(target) != null && (target.hasClock("stealing_creation_kiln_protection") || StealingCreation.safe(target) || target["stealing_creation_fog", false])) return false
+        // A clay familiar follows its owner's team and arena restrictions.
+        val sourcePlayer = if (source is Player) source else (source as? NPC)?.let { Players.indexed(it.ownerIndex) }
+        val targetPlayer = if (target is Player) target else (target as? NPC)?.let { Players.indexed(it.ownerIndex) }
+        if (sourcePlayer != null && targetPlayer != null &&
+            (StealingCreation.controller(sourcePlayer) != null || StealingCreation.controller(targetPlayer) != null)
+        ) {
+            return stealingCreationAttackable(sourcePlayer, targetPlayer, message)
         }
         if (source is Player && target is Player) {
             if (!Settings["combat.pvp", true]) {
@@ -123,6 +134,40 @@ object Target {
             return false
         }
         // PVP area, slayer requirements, in combat etc..
+        return true
+    }
+
+    /**
+     * Only the other team can be attacked, and not while they're safe in their own base or barriers, using a kiln, or hidden in fog from range
+     * https://runescape.wiki/w/Stealing_Creation?oldid=5087110#Combat
+     */
+    private fun stealingCreationAttackable(source: Player, target: Player, message: Boolean): Boolean {
+        val sourceTeam = StealingCreation.team(source)
+        val targetTeam = StealingCreation.team(target)
+        if (sourceTeam == null || targetTeam == null || StealingCreation.controller(source) != StealingCreation.controller(target)) {
+            if (message) source.message("You can only attack players taking part in the game.") // TODO proper message
+            return false
+        }
+        if (sourceTeam == targetTeam) {
+            if (message) source.message("That player is on your side. Don't attack them!")
+            return false
+        }
+        if (target.hasClock("stealing_creation_kiln_protection")) {
+            if (message) source.message("The magic of the creation kiln is protecting that player for the moment.")
+            return false
+        }
+        if (StealingCreation.safe(target)) {
+            if (message) source.message("That player is protected at the moment.") // TODO proper message
+            return false
+        }
+        if (source["stealing_creation_fog", false]) {
+            if (message) source.message("You can't attack from a hiding area. It would give your position away.")
+            return false
+        }
+        if (target["stealing_creation_fog", false]) {
+            if (message) source.message("You can't see your target through the fog.") // TODO proper message
+            return false
+        }
         return true
     }
 

@@ -210,14 +210,14 @@ class PlayerDeath : Script {
             return
         }
         source.gfx("retribution")
-        val maxHit = (source.levels.get(Skill.Prayer) * 2.5).toInt()
+        val maxHit = (source.levels.getMax(Skill.Prayer) * 2.5).toInt()
         val target = source.target
         for (direction in Direction.all) {
             val tile = source.tile.add(direction)
             if (source.inMultiCombat) {
                 hitCharacters(tile, source, maxHit)
             } else if (target?.tile == tile) {
-                source.directHit(target, random.nextInt(maxHit))
+                if (Target.attackable(source, target, message = false, deathPrayer = true)) target.directHit(source, random.nextInt(maxHit), deathPrayer = true)
             }
             source.shoot("retribution_splash", tile, height = 30, endHeight = 30)
         }
@@ -245,20 +245,20 @@ class PlayerDeath : Script {
         } else {
             val target = source.target ?: return
             if (source.tile.distanceTo(target.tile) <= 2) {
-                source.directHit(target, random.nextInt(maxHit))
+                if (Target.attackable(source, target, message = false, deathPrayer = true)) target.directHit(source, random.nextInt(maxHit), deathPrayer = true)
             }
         }
     }
 
     fun hitCharacters(tile: Tile, source: Player, maxHit: Int) {
         for (player in Players.at(tile)) {
-            if (Target.attackable(source, player)) {
-                source.directHit(player, random.nextInt(maxHit))
+            if (Target.attackable(source, player, message = false, deathPrayer = true)) {
+                player.directHit(source, random.nextInt(maxHit), deathPrayer = true)
             }
         }
         for (npc in NPCs.at(tile)) {
-            if (Target.attackable(source, npc)) {
-                source.directHit(npc, random.nextInt(maxHit))
+            if (Target.attackable(source, npc, message = false, deathPrayer = true)) {
+                npc.directHit(source, random.nextInt(maxHit), deathPrayer = true)
             }
         }
     }

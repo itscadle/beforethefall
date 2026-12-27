@@ -131,7 +131,9 @@ class Fishing : Script {
                     if (bait != "empty_box_fish" && !player.inventory.remove(bait)) {
                         break@fishing
                     }
+                    player["clay_tool_used"] = tackle.endsWith("_clay_harpoon")
                     player.exp(Skill.Fishing, experience.toDouble())
+                    player.clear("clay_tool_used")
                     addCatch(player, item)
                     break
                 }

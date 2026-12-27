@@ -137,8 +137,10 @@ open class Movement(
         val direction = nextDirection(target)
         if (direction == null) {
             clearSteps()
+            character.steps.blocked = true
             return false
         }
+        character.steps.blocked = false
         setMovementType(runStep, end = false)
         if (runStep) {
             character.visuals.runStep = clockwise(direction)

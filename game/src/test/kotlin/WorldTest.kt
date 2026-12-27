@@ -281,6 +281,8 @@ abstract class WorldTest : KoinTest {
         private val properties: Properties by lazy {
             val properties = Properties()
             properties.load(WorldTest::class.java.getResourceAsStream("/game.properties")!!)
+            // Gameplay fixtures express base XP; test boosted worlds explicitly where needed.
+            properties.setProperty("world.experienceRate", "1.0")
             for ((key, value) in properties) {
                 if (value is String && value.startsWith("./")) {
                     properties[key] = value.replace("./", "../")
@@ -310,6 +312,7 @@ abstract class WorldTest : KoinTest {
             properties["storage.disabled"] = true
             properties["events.randomEvents.active"] = false
             properties["bots.count"] = 0
+            properties["stealingCreation.botTeamSize"] = "0"
             properties.remove("world.id")
             properties.remove("world.name")
             properties

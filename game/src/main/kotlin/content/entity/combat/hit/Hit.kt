@@ -192,8 +192,8 @@ fun Character.directHit(damage: Int, type: String = "damage", weapon: Item = Ite
 /**
  * Hits player without interrupting them
  */
-fun Character.directHit(source: Character, damage: Int, type: String = "damage", weapon: Item = Item.EMPTY, spell: String = "", special: Boolean = false) {
-    if (source.dead) {
+fun Character.directHit(source: Character, damage: Int, type: String = "damage", weapon: Item = Item.EMPTY, spell: String = "", special: Boolean = false, deathPrayer: Boolean = false) {
+    if (source.dead && !deathPrayer) {
         return
     }
     if (this is Player) {

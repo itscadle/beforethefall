@@ -1,6 +1,7 @@
 package content.entity.player.equip
 
 import com.github.michaelbull.logging.InlineLogger
+import content.minigame.stealing_creation.StealingCreation
 import world.gregs.voidps.cache.definition.data.ItemDefinition
 import world.gregs.voidps.engine.Script
 import world.gregs.voidps.engine.client.message
@@ -39,6 +40,10 @@ class Equipping : Script {
             }
             if (item.id.startsWith("falconers_glove")) {
                 message("You should return the falcon to Matthias instead of just dropping it.")
+                return@itemOption
+            }
+            if (item.id.startsWith("cape_stealing_creation") && StealingCreation.controller(this) != null) {
+                message("You can not take this object off during the minigame.")
                 return@itemOption
             }
             if (item.id == "rubber_chicken" || item.id == "easter_carrot") {

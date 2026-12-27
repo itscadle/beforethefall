@@ -67,7 +67,7 @@ sealed class ActionParser {
         override fun parse(map: Map<String, Any>): BotAction {
             val id = map["id"] as String
             val condition = requirement(map, "if").singleOrNull()
-            return BotPray(id, condition)
+            return BotPray(id, condition, map["cooldown"] as? Int ?: 0)
         }
     }
 
@@ -95,6 +95,22 @@ sealed class ActionParser {
                 ?: error("Unknown skill '$skillName' in drink_potion action.")
             val condition = requirement(map, "if").singleOrNull()
             return BotDrinkPotion(item, skill, condition)
+        }
+    }
+
+    object SummonFamiliarParser : ActionParser() {
+        override val optional = setOf("if")
+
+        override fun parse(map: Map<String, Any>): BotAction = BotSummonFamiliar(requirement(map, "if").singleOrNull())
+    }
+
+    object PickupAmmoParser : ActionParser() {
+        override val optional = setOf("radius", "if", "own")
+
+        override fun parse(map: Map<String, Any>): BotAction {
+            val radius = map["radius"] as? Int ?: 8
+            require(radius in 1..15) { "Radius must be between 1 and 15 tiles." }
+            return BotPickupAmmo(radius, requirement(map, "if").singleOrNull(), map["own"] as? Boolean ?: false)
         }
     }
 
@@ -300,6 +316,12 @@ sealed class ActionParser {
         override fun parse(map: Map<String, Any>) = BotWait(map["ticks"] as Int)
     }
 
+    object StealingCreationParser : ActionParser() {
+        override val required = setOf("role")
+        override val optional = setOf("style")
+        override fun parse(map: Map<String, Any>) = BotStealingCreation(map["role"] as String, map["style"] as? String ?: "melee")
+    }
+
     object EnterParser : ActionParser() {
         override val optional = setOf("int", "string")
         override fun parse(map: Map<String, Any>) = when {
@@ -397,6 +419,9 @@ sealed class ActionParser {
             "enter" to EnterParser,
             "firemaking" to Firemaking,
             "fletch_logs" to FletchLogsParser,
+            "stealing_creation" to StealingCreationParser,
+            "summon_familiar" to SummonFamiliarParser,
+            "pickup_ammo" to PickupAmmoParser,
         )
     }
 }
