@@ -38,6 +38,7 @@ data class Bot(val player: Player) : Character by player {
     var allocation: String? = null
     var role: String? = null
     var buildLevels: Map<Skill, Int> = emptyMap()
+    var loadout: String? = null
 
     fun noTask() = frames.isEmpty()
 

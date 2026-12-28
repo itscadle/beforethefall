@@ -8,6 +8,8 @@ import content.bot.allocation.BotRole
 import content.bot.allocation.BotSpawns
 
 import com.github.michaelbull.logging.InlineLogger
+import content.activity.evil_tree.EvilTree
+import content.bot.behaviour.action.BotEvilTree
 import content.bot.behaviour.action.BotSwitchLoadout
 import content.bot.behaviour.condition.BotEquipmentSetup
 import content.bot.behaviour.condition.BotInventorySetup
@@ -20,6 +22,8 @@ import content.entity.player.combat.special.specialAttack
 import content.entity.player.combat.special.specialAttackEnergy
 import content.quest.questJournal
 import kotlinx.coroutines.*
+import org.rsmod.game.pathfinder.StepValidator
+import org.rsmod.game.pathfinder.collision.CollisionStrategies
 import world.gregs.voidps.engine.Contexts
 import world.gregs.voidps.engine.Script
 import world.gregs.voidps.engine.client.PlayerAccountLoader
@@ -48,11 +52,14 @@ import world.gregs.voidps.engine.entity.character.player.sex
 import world.gregs.voidps.engine.entity.character.player.skill.Skill
 import world.gregs.voidps.engine.entity.character.player.skill.level.Level
 import world.gregs.voidps.engine.entity.item.Item
+import world.gregs.voidps.engine.get
 import world.gregs.voidps.engine.inv.add
 import world.gregs.voidps.engine.inv.equipment
 import world.gregs.voidps.engine.inv.inventory
 import world.gregs.voidps.engine.inv.transact.operation.AddItem.add
 import world.gregs.voidps.engine.inv.transact.operation.ClearItem.clear
+import world.gregs.voidps.engine.map.Spiral
+import world.gregs.voidps.engine.map.collision.canFit
 import world.gregs.voidps.engine.timer.*
 import world.gregs.voidps.network.client.DummyClient
 import world.gregs.voidps.network.login.protocol.visual.update.player.BodyColour
@@ -69,7 +76,7 @@ class BotCommands(
     val manager: BotManager,
     val accounts: AccountManager,
     private val saveQueue: SaveQueue,
-    accountDefinitions: AccountDefinitions,
+    private val accountDefinitions: AccountDefinitions,
 ) : Script {
 
     private val combatBotsLogger = InlineLogger("CombatBots")
@@ -78,6 +85,13 @@ class BotCommands(
     private val allNames = mutableSetOf<String>()
     private val loading = mutableSetOf<String>()
     private val combatBotTiers = mutableMapOf<String, CombatTier>()
+
+    private data class EvilTreeHelper(val event: Int, val role: Int)
+    private val evilTreeHelpers = mutableMapOf<Player, EvilTreeHelper>()
+    private val evilTreeNames = mutableSetOf<String>()
+    private var previousEvilTreeNames = emptySet<String>()
+    private var evilTreeNameEvent = -1
+    private var evilTreeSpawning = false
 
     var counter = 0
     val contexts = mutableListOf<CombatBotContext>()
@@ -96,7 +110,7 @@ class BotCommands(
             val role = allocation.allocate(members)
             requests[next.key] = next.value - 1
             if (role != null) {
-                spawnStealingCreationBot(allocation, role)
+                spawnAllocatedBot(allocation, role)
             }
             Timer.CONTINUE
         }
@@ -129,11 +143,25 @@ class BotCommands(
             }
         }
 
+        worldTimerTick("evil_tree") {
+            maintainEvilTreeHelpers()
+            Timer.CONTINUE
+        }
+        worldTimerStop("evil_tree") { shutdown ->
+            if (!shutdown) retireEvilTreeHelpers()
+        }
+
         playerDespawn {
             if (isBot) {
                 manager.remove(bot)
+                if (bot.allocation != null) releaseAllocatedName(accountName)
                 combatBotTiers.remove(accountName)
+                evilTreeHelpers.remove(this)
             }
+        }
+
+        playerDeath {
+            if (this in evilTreeHelpers) it.dropItems = false
         }
 
         playerDeath {
@@ -246,6 +274,108 @@ class BotCommands(
         }
     }
 
+    /**
+     * Use the existing bot account and activity lifecycle for at most two event specialists.
+     * The Evil Tree's own timer drives attendance, not a second bot scheduler.
+     */
+    private fun maintainEvilTreeHelpers() {
+        val count = Settings["events.evilTree.botCount", 2].coerceIn(0, 2)
+        if (!EvilTree.active || EvilTree.dead || count == 0) {
+            retireEvilTreeHelpers()
+            return
+        }
+        for ((player, helper) in evilTreeHelpers.toMap()) {
+            if (helper.event != EvilTree.spawnId || helper.role >= count || player.dead || player.bot !in manager.bots) {
+                retireEvilTreeHelper(player)
+            } else if (player.bot.activity?.id != BotEvilTree.ID) {
+                manager.stop(player.bot)
+                manager.assign(player.bot, BotEvilTree.activity(EvilTree.spawnId, helper.role))
+            }
+        }
+        if (evilTreeSpawning || evilTreeHelpers.size >= count || !BotEvilTree.hasVisitor()) return
+        val event = EvilTree.spawnId
+        val role = (0 until count).firstOrNull { index -> evilTreeHelpers.values.none { it.role == index } } ?: return
+        val preferred = EvilTree.centre.addX(if (role == 0) -5 else 5)
+        val tiles = Spiral.spiral(preferred, 3).asSequence() + Spiral.spiral(EvilTree.centre, 7).asSequence()
+        val tile = tiles.firstOrNull {
+            it.distanceTo(EvilTree.centre) in 4..7 && Players.at(it).isEmpty() &&
+                get<StepValidator>().canFit(it, CollisionStrategies.Normal, 1, 0)
+        } ?: return
+        val name = evilTreeHelperName(event) ?: return
+        evilTreeSpawning = true
+        GlobalScope.launch(Contexts.Game) {
+            try {
+                val player = Player(tile = tile, accountName = name)
+                val bot = player.initBot()
+                loader.connect(player, DummyClient(), viewport = Settings["development.bots.live", false])
+                if (Players.findByAccount(name) !== player) return@launch
+                if (!EvilTree.active || EvilTree.dead || EvilTree.spawnId != event || Settings["events.evilTree.botCount", 2] <= 0) {
+                    accounts.logout(player, safely = false)
+                    return@launch
+                }
+                setAppearance(player)
+                EvilTreeBotKit.equip(player, EvilTree.type)
+                manager.add(bot)
+                bot.pinned = BotEvilTree.ID
+                bot.available.clear()
+                manager.assign(bot, BotEvilTree.activity(event, role))
+                evilTreeHelpers[player] = EvilTreeHelper(event, role)
+                player.viewport?.loaded = true
+                player.running = true
+            } finally {
+                evilTreeSpawning = false
+            }
+        }
+    }
+
+    private fun evilTreeHelperName(event: Int): String? {
+        val onlineNames = Players.mapTo(hashSetOf()) { it.accountName.lowercase() }
+        fun usable(name: String) = name.lowercase() !in onlineNames && accountDefinitions.getByAccount(name) == null &&
+            accountDefinitions.get(name) == null && !saveQueue.saving(name)
+        val saved = saveQueue.savedBotNames().map { it.lowercase() }.toSet()
+        val prefix = Settings["bots.namePrefix", ""].trim('"')
+        val numbered = Settings["bots.numberedNames", false]
+        if (evilTreeNameEvent != event) {
+            // Reuse the ordinary name pool between events, but avoid the most recent group.
+            // Never return a name still in use or belonging to an existing account.
+            if (!numbered) {
+                for (name in evilTreeNames) {
+                    if (!name.startsWith(prefix) || !usable(name) || name.lowercase() in saved) continue
+                    val original = name.substring(prefix.length)
+                    if (original.lowercase() in allNames && original !in names) names.add(original)
+                }
+            }
+            previousEvilTreeNames = evilTreeNames.toSet()
+            evilTreeNames.clear()
+            evilTreeNameEvent = event
+        }
+        fun eligible(name: String) = usable(name) && name.lowercase() !in saved && evilTreeNames.none { it.equals(name, true) }
+        fun newName(name: String) = previousEvilTreeNames.none { it.equals(name, true) }
+        val name = if (numbered) {
+            val candidates = (1..999).map { "Tree Bot $it" }.filter(::eligible)
+            candidates.filter(::newName).ifEmpty { candidates }.randomOrNull(random)
+        } else {
+            val candidates = names.filter { prefix.length + it.length <= 12 && eligible("$prefix$it") }
+            val selected = candidates.filter { newName("$prefix$it") }.ifEmpty { candidates }.randomOrNull(random) ?: return null
+            names.remove(selected)
+            "$prefix$selected"
+        } ?: return null
+        evilTreeNames.add(name)
+        return name
+    }
+
+    private fun retireEvilTreeHelpers() {
+        for (player in evilTreeHelpers.keys.toList()) retireEvilTreeHelper(player)
+    }
+
+    private fun retireEvilTreeHelper(player: Player) {
+        if (evilTreeHelpers.remove(player) == null) return
+        manager.remove(player.bot)
+        Script.launch {
+            accounts.logout(player, safely = false)
+        }
+    }
+
     private fun loadSettings() {
         if (Settings["bots.count", 0] > 0) {
             World.timers.start("bot_spawn")
@@ -255,6 +385,8 @@ class BotCommands(
             names.addAll(File(Settings["bots.names"]).readLines())
             allNames.clear()
             allNames.addAll(names.map { it.lowercase() })
+            val prefix = Settings["bots.namePrefix", ""].trim('"')
+            names.removeIf { name -> evilTreeNames.any { it.equals("$prefix$name", ignoreCase = true) } }
         }
         for (context in contexts) {
             context.load()
@@ -295,6 +427,7 @@ class BotCommands(
 
     @Suppress("UNUSED_PARAMETER")
     fun clear(player: Player, args: List<String>) {
+        cancelRequests()
         val count = args.getOrNull(0)?.toIntOrNull() ?: MAX_PLAYERS
         World.queue("bot_clear") {
             runBlocking {
@@ -355,27 +488,35 @@ class BotCommands(
         }
     }
 
-    private fun spawnStealingCreationBot(allocation: BotSpawnStrategy, role: BotRole) {
+    private fun spawnAllocatedBot(allocation: BotSpawnStrategy, role: BotRole) {
+        connecting[allocation.id] = (connecting[allocation.id] ?: 0) + 1
         GlobalScope.launch(Contexts.Game) {
-            counter++
-            val name = pickBotName()
-            val spawn = Areas[allocation.config.spawnAreas.random(random)].random()
-            val player = Player(tile = spawn, accountName = name)
-            val bot = player.initBot()
-            bot.allocation = allocation.id
-            loader.connect(player, DummyClient(), viewport = Settings["development.bots.live", false])
-            setAppearance(player)
-            delay(3.milliseconds)
-            BotProvisioner(manager::activity).provision(bot, role, allocation.config.starterItems)
-            manager.add(bot)
-            bot.pinned = role.activity
-            bot.available.clear()
-            bot.available.add(role.activity)
-            manager.assign(bot, role.activity)
-            player.viewport?.loaded = true
-            player.running = true
+            try {
+                counter++
+                val name = pickBotName()
+                val spawn = Areas[allocation.config.spawnAreas.random(random)].random()
+                val player = Player(tile = spawn, accountName = name)
+                val bot = player.initBot()
+                bot.allocation = allocation.id
+                loader.connect(player, DummyClient(), viewport = Settings["development.bots.live", false])
+                if (Players.findByAccount(name) !== player) return@launch
+                setAppearance(player)
+                delay(3.milliseconds)
+                BotProvisioner(manager::activity).provision(bot, role, allocation.config.starterItems)
+                manager.add(bot)
+                bot.pinned = role.activity
+                bot.available.clear()
+                bot.available.add(role.activity)
+                manager.assign(bot, role.activity)
+                player.viewport?.loaded = true
+                player.running = true
+            } finally {
+                val remaining = (connecting[allocation.id] ?: 1) - 1
+                if (remaining <= 0) connecting.remove(allocation.id) else connecting[allocation.id] = remaining
+            }
         }
     }
+
     fun spawn() {
         GlobalScope.launch(Contexts.Game) {
             counter++
@@ -571,6 +712,13 @@ class BotCommands(
         }
     }
 
+    private fun releaseAllocatedName(accountName: String) {
+        val name = accountName.removePrefix(Settings["bots.namePrefix", ""].trim('"'))
+        if (!Settings["bots.numberedNames", false] && name.lowercase() in allNames && names.none { it.equals(name, true) }) {
+            names.add(name)
+        }
+    }
+
     private fun pickBotName(): String {
         if (Settings["bots.numberedNames", false]) return "Bot $counter"
         val prefix = Settings["bots.namePrefix", ""].trim('"')
@@ -609,6 +757,7 @@ class BotCommands(
         private const val LOOT_PENDING_TICKS = 60
 
         private val requests = mutableMapOf<String, Int>()
+        private val connecting = mutableMapOf<String, Int>()
 
         /**
          * Spawns [count] more bots into [allocation], one a second, for content which decides for itself how many it needs
@@ -626,7 +775,9 @@ class BotCommands(
         /**
          * Bots of [allocation] still waiting to be spawned
          */
-        fun requested(allocation: String): Int = requests[allocation] ?: 0
+        fun requested(allocation: String): Int = (requests[allocation] ?: 0) + (connecting[allocation] ?: 0)
+
+        fun cancelRequests() = requests.clear()
 
         private val NUMBERED_NAME = Regex("Bot \\d+")
     }

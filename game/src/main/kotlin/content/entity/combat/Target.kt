@@ -8,6 +8,10 @@ import content.entity.combat.hit.Hit
 import content.entity.combat.hit.directHit
 import content.entity.player.equip.Equipment
 import content.minigame.stealing_creation.StealingCreation
+import content.minigame.barbarian_assault.PenanceAttackers
+import content.minigame.duel_arena.Duel
+import content.minigame.duel_arena.DuelStage
+import content.minigame.duel_arena.duel
 import content.skill.magic.spell.spell
 import content.skill.melee.weapon.combatStyle
 import content.skill.ranged.ammo
@@ -80,6 +84,10 @@ object Target {
         }
         if ((source.dead && !deathPrayer) || target.dead || source["logged_out", false] || target["logged_out", false]) {
             return false
+        }
+        val duel = duel(source) ?: duel(target)
+        if (duel != null) {
+            return duelAttackable(duel, source, target, message)
         }
         if (source is NPC && target is Player && StealingCreation.controller(target) != null && (target.hasClock("stealing_creation_kiln_protection") || StealingCreation.safe(target) || target["stealing_creation_fog", false])) return false
         // A clay familiar follows its owner's team and arena restrictions.
@@ -171,6 +179,42 @@ object Target {
         return true
     }
 
+    private fun duel(character: Character): Duel? = dueller(character)?.duel
+
+    /**
+     * The player, or the familiar's owner
+     */
+    private fun dueller(character: Character): Player? {
+        if (character is Player) {
+            return character
+        }
+        val owner = (character as? NPC)?.ownerIndex ?: return null
+        if (owner < 0) {
+            return null
+        }
+        return Players.indexed(owner)
+    }
+
+    /**
+     * Duellers and their familiars can only fight each other, and only once the countdown has finished
+     */
+    private fun duelAttackable(duel: Duel, source: Character, target: Character, message: Boolean): Boolean {
+        val attacker = dueller(source)
+        val defender = dueller(target)
+        if (attacker == null || defender == null || duel.opponent(attacker) != defender || attacker.duel != duel) {
+            if (message) (source as? Player)?.message("You can only attack your opponent!")
+            return false
+        }
+        if (duel.stage != DuelStage.Fighting) {
+            if (message) (source as? Player)?.message("The duel hasn't started yet.")
+            return false
+        }
+        if ((source is NPC || target is NPC) && !duel.hasRule("summoning")) {
+            return false
+        }
+        return true
+    }
+
     fun isDeathSpawn(target: Character?) = target is NPC && target.id == "death_spawn"
 
     fun isNechryael(target: Character?) = target is NPC && target.id == "nechryael"
@@ -225,6 +269,7 @@ object Target {
      * Limits maximum amount of damage on NPCs (while still allowing Guthans to work)
      */
     fun damageLimitModifiers(source: Character, target: Character, damage: Int, type: String = "", weapon: Item = Item.EMPTY, spell: String = ""): Int = when (target) {
+        is NPC if source is Player && (target.id.startsWith("penance_fighter_wave_") || target.id.startsWith("penance_ranger_wave_")) -> PenanceAttackers.damage(source, damage, type, spell)
         is NPC if (target.id.startsWith("turoth") || target.id.startsWith("kurask")) -> when {
             type == "magic" && spell != "magic_dart" -> 0
             type == "range" && source.ammo != "broad_tipped_bolts" && source.ammo != "broad_arrows" -> 0

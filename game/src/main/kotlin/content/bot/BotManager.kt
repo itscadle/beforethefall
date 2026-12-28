@@ -271,7 +271,7 @@ class BotManager(
 
     private fun hasRequirements(bot: Bot, activity: BotActivity?): Boolean = activity != null && slots.hasFree(activity) && !bot.blocked.contains(activity.id) && activity.requires.all { it.check(bot.player) }
 
-    private fun assign(bot: Bot, unbound: BotActivity) {
+    internal fun assign(bot: Bot, unbound: BotActivity) {
         val activity = bind(bot, unbound)
         AuditLog.event(bot, "assigned", activity.id)
         if (bot.player["debug", false]) {

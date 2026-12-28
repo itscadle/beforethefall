@@ -45,13 +45,25 @@ class AccountManager(
     private val tutorialTile: Tile
         get() = Tile(Settings["world.start.tutorial.x", 0], Settings["world.start.tutorial.y", 0], Settings["world.start.tutorial.level", 0])
 
+    private val tutorialMode: String
+        get() = if (Settings["world.start.tutorial", false]) Settings["world.start.tutorial.mode", "island"] else "none"
+
     private val startTile: Tile
-        get() = if (Settings["world.start.tutorial", false]) tutorialTile else homeTile
+        get() = when (tutorialMode) {
+            "unstable_foundations" -> Tile(3678, 4937)
+            "island" -> tutorialTile
+            else -> homeTile
+        }
 
     fun create(name: String, passwordHash: String): Player = Player(tile = startTile, accountName = name, passwordHash = passwordHash).apply {
         this["new_player"] = true
-        if (Settings["world.start.tutorial", false]) {
-            this["tutorial_stage"] = 0
+        when (tutorialMode) {
+            "island" -> this["tutorial_stage"] = 0
+            "unstable_foundations" -> {
+                this["unstable_foundations_active"] = true
+                this["unstable_foundations"] = "design"
+            }
+            else -> this["unstable_foundations"] = "completed"
         }
     }
 

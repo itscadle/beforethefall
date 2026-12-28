@@ -1,0 +1,6 @@
+# Bots fill missing roles in a player's team.
+[barbarian_assault]
+template = "barbarian_assault_roles"
+fields = {}
+timeout = 10000
+actions = [{ barbarian_assault = {} }]

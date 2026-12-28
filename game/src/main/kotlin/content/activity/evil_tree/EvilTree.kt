@@ -215,7 +215,7 @@ class EvilTree :
         if (!active) {
             return
         }
-        World.timers.clear("evil_tree")
+        World.timers.stop("evil_tree")
         clearRoots()
         clearFires()
         GameObjects.remove(tree)

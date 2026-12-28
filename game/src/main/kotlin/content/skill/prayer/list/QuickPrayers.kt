@@ -9,6 +9,9 @@ import content.skill.prayer.PrayerConfigs.TEMP_QUICK_PRAYERS
 import content.skill.prayer.PrayerConfigs.USING_QUICK_PRAYERS
 import content.skill.prayer.getActivePrayerVarKey
 import content.skill.prayer.isCurses
+import content.skill.prayer.prayersBlocked
+import content.entity.player.dialogue.type.statement
+import world.gregs.voidps.engine.queue.queue
 import world.gregs.voidps.engine.Script
 import world.gregs.voidps.engine.client.message
 import world.gregs.voidps.engine.data.definition.EnumDefinitions
@@ -50,6 +53,17 @@ class QuickPrayers(val definitions: PrayerDefinitions) : Script {
         }
 
         interfaceOption("Turn Quick Prayers On", "prayer_orb:orb") {
+            if (prayersBlocked()) {
+                refuseAssaultPrayer()
+                set(USING_QUICK_PRAYERS, false)
+                return@interfaceOption
+            }
+            val blocked: String? = get("no_prayer_message")
+            if (blocked != null) {
+                message(blocked)
+                set(USING_QUICK_PRAYERS, false)
+                return@interfaceOption
+            }
             if (levels.get(Skill.Prayer) == 0) {
                 message("You've run out of prayer points.")
                 set(USING_QUICK_PRAYERS, false)
@@ -92,7 +106,17 @@ class QuickPrayers(val definitions: PrayerDefinitions) : Script {
      * Handles the activation of prayers and selection of quick prayers
      */
 
+    private fun Player.refuseAssaultPrayer() {
+        queue("barbarian_assault_prayer") {
+            statement("The barbarians forbid the use of prayer in their arena as they don't value such methods!")
+        }
+    }
+
     fun Player.togglePrayer(index: Int, listKey: String, quick: Boolean) {
+        if (!quick && prayersBlocked()) {
+            refuseAssaultPrayer()
+            return
+        }
         val curses = isCurses()
         val definition = if (curses) definitions.getCurse(index) else definitions.getPrayer(index)
         val name = definition.stringId
@@ -100,6 +124,11 @@ class QuickPrayers(val definitions: PrayerDefinitions) : Script {
         if (activated) {
             removeVarbit(listKey, name)
         } else {
+            val blocked: String? = get("no_prayer_message")
+            if (!quick && blocked != null) {
+                message(blocked)
+                return
+            }
             if (!quick && !has(Skill.Prayer, 1)) {
                 message("You need to recharge your Prayer at an altar.")
                 return

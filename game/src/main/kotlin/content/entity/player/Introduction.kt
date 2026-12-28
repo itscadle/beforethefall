@@ -1,6 +1,7 @@
 package content.entity.player
 
 import content.area.misthalin.tutorial_island.inTutorial
+import content.quest.free.unstable_foundations.inUnstableFoundations
 import content.bot.isBot
 import content.entity.player.bank.bank
 import content.entity.player.dialogue.type.statement
@@ -27,7 +28,7 @@ class Introduction : Script {
         if (player.contains("creation")) {
             return
         }
-        if (player.inTutorial) {
+        if (player.inTutorial || player.inUnstableFoundations) {
             return // Tutorial Island owns character creation, the welcome and the starter kit
         }
         if (Settings["world.start.creation", true] && !player.isBot) {
@@ -46,7 +47,7 @@ class Introduction : Script {
         playerSpawn(::welcome)
 
         interfaceClosed("character_creation") {
-            if (inTutorial) {
+            if (inTutorial || inUnstableFoundations) {
                 return@interfaceClosed
             }
             flagAppearance()

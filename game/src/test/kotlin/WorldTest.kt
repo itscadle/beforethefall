@@ -221,6 +221,8 @@ abstract class WorldTest : KoinTest {
         }
 
         NPCDefinitions.set(npcDefinitions, npcIds)
+        // Apply the loaded configuration even if the object store was initialised before Settings.
+        GameObjects.storeUnused = Settings["development.loadAllObjects", false]
         engineLoad(configFiles)
         Wildcards.load(Settings["storage.wildcards"])
         scripts = ContentLoader().load()
@@ -313,6 +315,8 @@ abstract class WorldTest : KoinTest {
             properties["events.randomEvents.active"] = false
             properties["bots.count"] = 0
             properties["stealingCreation.botTeamSize"] = "0"
+            properties["events.evilTree.botCount"] = 0
+            properties["bots.minigame.barbarian_assault.max"] = "0"
             properties.remove("world.id")
             properties.remove("world.name")
             properties

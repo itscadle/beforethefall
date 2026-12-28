@@ -358,6 +358,10 @@ sealed class ActionParser {
         }
     }
 
+    object BarbarianAssaultParser : ActionParser() {
+        override fun parse(map: Map<String, Any>) = BotBarbarianAssault
+    }
+
     companion object {
         @Suppress("UNCHECKED_CAST")
         private fun requirement(map: Map<String, Any>, key: String): List<Condition> {
@@ -422,6 +426,7 @@ sealed class ActionParser {
             "stealing_creation" to StealingCreationParser,
             "summon_familiar" to SummonFamiliarParser,
             "pickup_ammo" to PickupAmmoParser,
+            "barbarian_assault" to BarbarianAssaultParser,
         )
     }
 }

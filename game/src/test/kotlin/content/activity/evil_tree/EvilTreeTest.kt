@@ -1,6 +1,12 @@
 package content.activity.evil_tree
 
 import WorldTest
+import content.bot.isBot
+import content.bot.bot
+import content.bot.EvilTreeBotKit
+import content.bot.behaviour.action.BotEvilTree
+import world.gregs.voidps.engine.entity.character.player.Players
+import world.gregs.voidps.engine.inv.equipment
 import dialogueContinue
 import dialogueOption
 import kotlinx.coroutines.test.runTest
@@ -18,10 +24,15 @@ import world.gregs.voidps.engine.client.ui.dialogue
 import world.gregs.voidps.engine.data.definition.Rows
 import world.gregs.voidps.engine.data.definition.Tables
 import world.gregs.voidps.engine.entity.World
+import world.gregs.voidps.engine.entity.character.mode.interact.PlayerOnObjectInteract
 import world.gregs.voidps.engine.entity.character.player.Player
 import world.gregs.voidps.engine.entity.character.player.PlayerRights
 import world.gregs.voidps.engine.entity.character.player.rights
+import world.gregs.voidps.engine.entity.character.player.combatLevel
 import world.gregs.voidps.engine.entity.character.player.skill.Skill
+import world.gregs.voidps.engine.entity.character.player.skill.level.Level.hasRequirements
+import world.gregs.voidps.network.login.protocol.visual.update.player.EquipSlot
+import kotlin.random.Random
 import world.gregs.voidps.engine.entity.obj.GameObject
 import world.gregs.voidps.engine.entity.obj.GameObjects
 import world.gregs.voidps.engine.entity.obj.ObjectLayer
@@ -332,6 +343,189 @@ internal class EvilTreeTest : WorldTest() {
         assertTrue(player["evil_tree_rewards", false])
     }
 
+    @Test
+    fun `Helpers use native bot accounts, valid equipment, and event actions`() {
+        settings["events.evilTree.botCount"] = "2"
+        settings["events.evilTree.growthTicks"] = "10000"
+        sapling("normal")
+        World.timers.start("evil_tree")
+        tick(TICK * 3)
+        assertTrue(Players.none { it.isBot })
+
+        val visitor = createPlayer(emptyTile.add(6, 6))
+        tickIf(limit = 150) { Players.count { it.isBot } < 2 }
+        val helpers = Players.filter { it.isBot }
+        assertEquals(2, helpers.size)
+        assertTrue(helpers.all { it.equipment.contains("dragon_hatchet") && it.inventory.contains("tinderbox") })
+        assertTrue(helpers.all { it.levels.getMax(Skill.Woodcutting) >= 85 && it.levels.getMax(Skill.Firemaking) >= 85 })
+        assertTrue(helpers.all { it.combatLevel in 79..138 && it.equipment[EquipSlot.Cape.index].id.contains("_cape") })
+
+        val startingFarmingXp = helpers.map { it.experience.get(Skill.Farming) }
+        tickIf(limit = 300) { !EvilTree.grown }
+        assertTrue(helpers.indices.any { helpers[it].experience.get(Skill.Farming) > startingFarmingXp[it] })
+        val startingHealth = evilTree.maxHealth
+        val startingXp = helpers.map { it.experience.get(Skill.Woodcutting) }
+        val startingFireXp = helpers.map { it.experience.get(Skill.Firemaking) }
+        tickIf(limit = 500) { helpers.indices.none { helpers[it].experience.get(Skill.Woodcutting) > startingXp[it] } }
+        tickIf(limit = 1000) { helpers.indices.none { helpers[it].experience.get(Skill.Firemaking) > startingFireXp[it] } }
+        tickIf(limit = 500) { evilTree.health >= startingHealth }
+        assertEquals(0.0, visitor.experience.get(Skill.Woodcutting))
+        assertEquals(0.0, visitor.experience.get(Skill.Firemaking))
+        assertTrue(Players.count { it.isBot } <= 2)
+        evilTree.clear()
+        tickIf(limit = 100) { Players.any { it.isBot } }
+    }
+
+    @Test
+    fun `Consecutive events rotate helpers from the native name pool`() {
+        settings["events.evilTree.botCount"] = "2"
+        settings["events.evilTree.growthTicks"] = "10000"
+        sapling("normal")
+        val visitor = createPlayer(emptyTile.add(6, 6))
+        World.timers.start("evil_tree")
+        tickIf(limit = 150) { Players.count { it.isBot } < 2 }
+        val first = Players.filter { it.isBot }.map { it.accountName }.toSet()
+        evilTree.clear()
+        tickIf(limit = 100) { Players.any { it.isBot } }
+
+        sapling("normal")
+        World.timers.start("evil_tree")
+        tickIf(limit = 150) { Players.count { it.isBot } < 2 }
+        val second = Players.filter { it.isBot }.map { it.accountName }.toSet()
+        assertEquals(2, first.size)
+        assertEquals(2, second.size)
+        assertTrue(first.intersect(second).isEmpty())
+        assertTrue(visitor in Players)
+        evilTree.clear()
+        tickIf(limit = 100) { Players.any { it.isBot } }
+    }
+
+    @Test
+    fun `Random helper kits match combat level, skillcapes and equipment requirements`() {
+        val rng = Random(2011)
+        val combatLevels = mutableSetOf<Int>()
+        val capes = mutableSetOf<String>()
+        val bodyArmour = mutableSetOf<String>()
+        val highLevelArmour = mutableSetOf<String>()
+        repeat(96) {
+            val helper = createPlayer(emptyTile.add(5, 5))
+            EvilTreeBotKit.equip(helper, "elder", rng)
+            assertTrue(helper.combatLevel in 79..138)
+            combatLevels.add(helper.combatLevel)
+            assertTrue(helper.levels.getMax(Skill.Woodcutting) >= 85)
+            assertTrue(helper.levels.getMax(Skill.Firemaking) >= 85)
+            assertTrue(helper.levels.getMax(Skill.Farming) >= 42)
+            val cape = helper.equipment[EquipSlot.Cape.index]
+            val skill = Skill.entries.single { it.name.lowercase() == cape.id.removeSuffix("_t").removeSuffix("_cape") }
+            assertEquals(if (skill == Skill.Constitution) 990 else 99, helper.levels.getMax(skill))
+            val maxed = Skill.entries.count { helper.levels.getMax(it) >= if (it == Skill.Constitution) 990 else 99 }
+            assertEquals(maxed >= 2, cape.id.endsWith("_t"))
+            capes.add(cape.id)
+            val chest = helper.equipment[EquipSlot.Chest.index].id
+            val legs = helper.equipment[EquipSlot.Legs.index].id
+            assertTrue(chest.isNotBlank() && legs.isNotBlank())
+            if (chest == "proselyte_hauberk") {
+                assertTrue(helper.combatLevel >= 95)
+                assertTrue(helper.levels.getMax(Skill.Defence) >= 60)
+                assertTrue(helper.levels.getMax(Skill.Prayer) >= 43)
+                assertTrue(legs == "proselyte_cuisse" || legs == "proselyte_tasset")
+                assertTrue(helper.equipment[EquipSlot.Hat.index].id in setOf("proselyte_sallet", "helm_of_neitiznot"))
+                assertEquals("dragon_boots", helper.equipment[EquipSlot.Feet.index].id)
+            }
+            assertTrue(helper.equipment.items.none { it.id.contains("chainbody") || it.id.startsWith("adamant_") })
+            if (helper.combatLevel >= 110) {
+                assertTrue(helper.equipment.items.none { it.id.startsWith("rune_") || it.id.startsWith("granite_") })
+                highLevelArmour.add(chest)
+            }
+            bodyArmour.add(chest)
+            assertTrue(helper.equipment.items.filter { it.isNotEmpty() }.all { helper.hasRequirements(it) })
+            assertEquals("dragon_hatchet", helper.equipment[EquipSlot.Weapon.index].id)
+            assertTrue(helper.inventory.contains("tinderbox"))
+            assertTrue(helper.inventory.contains("shark"))
+        }
+        assertTrue(combatLevels.size >= 10)
+        assertTrue(capes.size >= 5)
+        assertTrue(capes.any { it.endsWith("_t") } && capes.any { !it.endsWith("_t") })
+        assertTrue(bodyArmour.size >= 5)
+        assertTrue(highLevelArmour.size >= 3)
+        assertTrue("bandos_chestplate" in highLevelArmour)
+        assertTrue("proselyte_hauberk" in highLevelArmour)
+        assertTrue(highLevelArmour.any { it.endsWith("_platebody") })
+    }
+
+    @Test
+    fun `Helpers nurture from opposite sides without stacking`() {
+        settings["events.evilTree.botCount"] = "2"
+        settings["events.evilTree.growthTicks"] = "10000"
+        sapling("elder")
+        createPlayer(emptyTile.add(6, 6))
+        World.timers.start("evil_tree")
+        tickIf(limit = 150) { Players.count { it.isBot } < 2 }
+        val helpers = Players.filter { it.isBot }
+        tickIf(limit = 200) { helpers.any { !it.queue.contains("nurture_evil_sapling") } }
+        val woodcutter = helpers.single { (it.bot.activity?.actions?.firstOrNull() as? BotEvilTree)?.role == 0 }
+        val firemaker = helpers.single { (it.bot.activity?.actions?.firstOrNull() as? BotEvilTree)?.role == 1 }
+        assertTrue(woodcutter.tile.x < EvilTree.centre.x)
+        assertTrue(firemaker.tile.x > EvilTree.centre.x)
+        assertTrue(woodcutter.tile != firemaker.tile)
+        evilTree.clear()
+        tickIf(limit = 100) { Players.any { it.isBot } }
+    }
+
+    @Test
+    fun `Helpers choose different roots and working positions`() {
+        settings["events.evilTree.botCount"] = "2"
+        matureTree("normal")
+        evilTree.roots.values.forEach { it.life = 100 }
+        createPlayer(emptyTile.add(6, 6))
+        World.timers.start("evil_tree")
+        tickIf(limit = 150) { Players.count { it.isBot } < 2 }
+        val helpers = Players.filter { it.isBot }
+        fun targets() = helpers.mapNotNull { (it.mode as? PlayerOnObjectInteract)?.target }
+        tickIf(limit = 200) { targets().size != 2 || targets().any { !it.id.startsWith("evil_branches_") } }
+        assertEquals(2, targets().distinct().size)
+        assertTrue(helpers[0].tile != helpers[1].tile)
+        evilTree.clear()
+        tickIf(limit = 100) { Players.any { it.isBot } }
+    }
+
+    @Test
+    fun `One helper can be enabled and disabling it retires only the helper`() {
+        settings["events.evilTree.botCount"] = "1"
+        sapling("elder")
+        val visitor = createPlayer(emptyTile.add(6, 6))
+        World.timers.start("evil_tree")
+        tickIf(limit = 150) { Players.none { it.isBot } }
+        tick(TICK * 2)
+        val helper = Players.single { it.isBot }
+        assertTrue(helper.levels.getMax(Skill.Woodcutting) >= 85)
+        assertTrue(helper.levels.getMax(Skill.Firemaking) >= 85)
+        assertTrue(helper.levels.getMax(Skill.Farming) >= 42)
+        settings["events.evilTree.botCount"] = "0"
+        tickIf(limit = 100) { Players.any { it.isBot } }
+        assertTrue(visitor in Players)
+        assertTrue(EvilTree.active)
+    }
+
+
+    @Test
+    fun `Helpers chop a rootless grown tree and retire at its natural end`() {
+        settings["events.evilTree.botCount"] = "1"
+        grownTree("normal")
+        val visitor = createPlayer(emptyTile.add(6, 6))
+        World.timers.start("evil_tree")
+        tickIf(limit = 150) { Players.none { it.isBot } }
+        val helper = Players.single { it.isBot }
+        tickIf(limit = 100) { evilTree.health == 150 }
+        assertTrue(helpersPresent())
+        burnTo(0)
+        tickIf(limit = 100) { helpersPresent() }
+        assertTrue(visitor in Players)
+        assertTrue(EvilTree.dead)
+        assertTrue(World.timers.contains("evil_tree_spawn"))
+    }
+
+    private fun helpersPresent() = Players.any { it.isBot }
     private fun sapling(type: String, id: String = "evil_tree_seedling", tile: Tile = emptyTile.add(1, 1)): GameObject {
         evilTree.reset()
         EvilTree.spawnTile = emptyTile

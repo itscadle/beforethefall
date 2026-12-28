@@ -119,3 +119,6 @@ produces = [
 ]
 ```
 
+## Barbarian Assault
+
+Barbarian Assault bots only fill empty team slots for players who opt in. The native bot manager assigns the missing roles, and every outfit is selected from the eleven period-appropriate native loadouts. Real players take priority; bots leave when no humans need them. Set `bots.minigame.barbarian_assault.max` (default 20) or 0 to disable them. The minigame and bots were contributed by Harley Gilpin in Void PRs #1544 and #1553.
