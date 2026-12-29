@@ -33,5 +33,13 @@ class Options : Script {
         interfaceOption("Toggle Accept Aid", "options:aid") {
             toggle("accept_aid", default = true)
         }
+
+        interfaceOption("Toggle Number of Mouse Buttons", "options:mouse") {
+            toggle("single_mouse_button")
+        }
+
+        interfaceOption("Toggle Chat Effects", "options:effects") {
+            toggle("chat_effects_disabled")
+        }
     }
 }

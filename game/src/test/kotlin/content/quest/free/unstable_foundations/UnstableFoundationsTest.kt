@@ -878,6 +878,15 @@ class UnstableFoundationsTest : WorldTest() {
         }
     }
 
+    @Test
+    fun `Task interface fixes preserve active tutorial and its pinned task`() {
+        val player = tutorial("meet")
+        assertEquals("meet", player.quest(quest))
+        assertTrue(player.inUnstableFoundations)
+        assertEquals(3500, player["task_pinned", -1])
+        assertEquals("unstable_foundations", player["task_area", ""])
+    }
+
     private fun tutorial(stage: String, name: String = "tutorial", setup: (Player) -> Unit = {}): Player {
         settings.setProperty("world.start.tutorial.skippable", "false")
         return createPlayer(UnstableFoundations.START, name) {

@@ -1,5 +1,7 @@
 package world.gregs.voidps.engine.client.variable
 
+import com.github.michaelbull.logging.InlineLogger
+import world.gregs.voidps.engine.data.config.VariableDefinition
 import world.gregs.voidps.engine.data.config.VariableDefinition.Companion.persist
 import world.gregs.voidps.engine.data.definition.VariableDefinitions
 import world.gregs.voidps.engine.entity.character.player.Player
@@ -15,17 +17,24 @@ class PlayerVariables(
 
     override fun set(key: String, value: Any, refresh: Boolean) {
         val variable = VariableDefinitions.get(key)
+        // Always send, even when unchanged, as the client doesn't necessarily hold the same value as the server.
+        // e.g. varcs start as -1 and can be changed by client scripts
         if (value == variable?.defaultValue) {
-            clear(key, refresh)
+            if (clear(key, refresh) == null && refresh) {
+                send(key)
+            }
             return
         }
         val map = if (variable.persist) data else temp
         val previous = map[key]
         if (previous == value) {
+            if (refresh) {
+                send(key)
+            }
             return
         }
         map[key] = value
-        if (refresh && variable != null && variable.transmit) {
+        if (refresh) {
             send(key)
         }
         VariableApi.set(player, key, previous, value)
@@ -52,16 +61,35 @@ class PlayerVariables(
 
     override fun sendAll() {
         val client = client ?: return
-        for ((key, value) in data) {
-            val variable = VariableDefinitions.get(key) ?: continue
+        for ((key, variable) in VariableDefinitions.definitions) {
             if (!variable.transmit) {
                 continue
             }
-            if (value != variable.defaultValue) {
+            val value = data[key]
+            if (value != null && value != variable.defaultValue) {
                 variable.send(client, value)
+                continue
+            }
+            // The client assumes zero for anything unsent, but non-zero defaults (such as -1) must be sent
+            if (variable !is VariableDefinition.VarpDefinition && variable !is VariableDefinition.VarbitDefinition) {
+                continue
+            }
+            val default = variable.defaultValue ?: continue
+            val int = try {
+                variable.values.toInt(default)
+            } catch (e: ClassCastException) {
+                logger.warn(e) { "Invalid default '$default' for variable '$key'." }
+                continue
+            }
+            if (int != 0) {
+                variable.send(client, default)
             }
         }
     }
 
     override fun data(key: String): MutableMap<String, Any> = if (VariableDefinitions.get(key).persist) data else temp
+
+    companion object {
+        private val logger = InlineLogger()
+    }
 }
