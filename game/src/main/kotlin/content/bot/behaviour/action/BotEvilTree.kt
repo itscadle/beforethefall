@@ -51,8 +51,11 @@ data class BotEvilTree(val event: Int, val role: Int) : BotAction {
         val tree = sequenceOf(EvilTree.centre, EvilTree.spawnTile)
             .flatMap { GameObjects.at(it).asSequence() }
             .firstOrNull { obj ->
-                if (EvilTree.sapling) obj.id.startsWith("evil_tree_seedling") || obj.id.startsWith("evil_tree_sapling") || obj.id.startsWith("evil_tree_young")
-                else obj.id == "evil_tree_${EvilTree.type}_full" || obj.id == "evil_tree_${EvilTree.type}_half" || obj.id == "evil_tree_${EvilTree.type}_weak"
+                if (EvilTree.sapling) {
+                    obj.id.startsWith("evil_tree_seedling") || obj.id.startsWith("evil_tree_sapling") || obj.id.startsWith("evil_tree_young")
+                } else {
+                    obj.id == "evil_tree_${EvilTree.type}_full" || obj.id == "evil_tree_${EvilTree.type}_half" || obj.id == "evil_tree_${EvilTree.type}_weak"
+                }
             } ?: return BehaviourState.Running
         if (EvilTree.sapling) {
             return workFromSide(player, world, tree, "Nurture")
@@ -65,8 +68,14 @@ data class BotEvilTree(val event: Int, val role: Int) : BotAction {
             // Light fires from different, reachable sides instead of piling onto the same spot.
             val spots = Tables.get("evil_fires").rows().mapNotNull { row ->
                 val tile = EvilTree.spawnTile.add(row.int("deltaX"), row.int("deltaY"))
-                if (row.rowId !in sides || roots.any { it.second.tile.within(tile, 1) } ||
-                    GameObjects.at(tile).any { it.id == row.obj("obj") }) null else row.rowId to tile
+                if (row.rowId !in sides ||
+                    roots.any { it.second.tile.within(tile, 1) } ||
+                    GameObjects.at(tile).any { it.id == row.obj("obj") }
+                ) {
+                    null
+                } else {
+                    row.rowId to tile
+                }
             }
             val spot = spots.sortedBy { sides.indexOf(it.first) }.firstOrNull { (_, tile) -> freeAndReachable(player, tile) }?.second
             if (spot != null) {
@@ -117,7 +126,8 @@ data class BotEvilTree(val event: Int, val role: Int) : BotAction {
                 objRot = strategy.rotation,
                 objShape = strategy.shape,
                 blockAccessFlags = strategy.bitMask,
-            ) && freeAndReachable(player, tile)
+            ) &&
+                freeAndReachable(player, tile)
         } ?: return BehaviourState.Wait(3, BehaviourState.Running)
         return if (stand == player.tile) interact(player, world, obj, option) else walk(player, world, stand)
     }

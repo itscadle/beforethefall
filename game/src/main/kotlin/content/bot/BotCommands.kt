@@ -2,13 +2,12 @@
 
 package content.bot
 
-import content.bot.allocation.BotProvisioner
-import content.bot.allocation.BotSpawnStrategy
-import content.bot.allocation.BotRole
-import content.bot.allocation.BotSpawns
-
 import com.github.michaelbull.logging.InlineLogger
 import content.activity.evil_tree.EvilTree
+import content.bot.allocation.BotProvisioner
+import content.bot.allocation.BotRole
+import content.bot.allocation.BotSpawnStrategy
+import content.bot.allocation.BotSpawns
 import content.bot.behaviour.action.BotEvilTree
 import content.bot.behaviour.action.BotSwitchLoadout
 import content.bot.behaviour.condition.BotEquipmentSetup
@@ -298,7 +297,8 @@ class BotCommands(
         val preferred = EvilTree.centre.addX(if (role == 0) -5 else 5)
         val tiles = Spiral.spiral(preferred, 3).asSequence() + Spiral.spiral(EvilTree.centre, 7).asSequence()
         val tile = tiles.firstOrNull {
-            it.distanceTo(EvilTree.centre) in 4..7 && Players.at(it).isEmpty() &&
+            it.distanceTo(EvilTree.centre) in 4..7 &&
+                Players.at(it).isEmpty() &&
                 get<StepValidator>().canFit(it, CollisionStrategies.Normal, 1, 0)
         } ?: return
         val name = evilTreeHelperName(event) ?: return
@@ -330,8 +330,10 @@ class BotCommands(
 
     private fun evilTreeHelperName(event: Int): String? {
         val onlineNames = Players.mapTo(hashSetOf()) { it.accountName.lowercase() }
-        fun usable(name: String) = name.lowercase() !in onlineNames && accountDefinitions.getByAccount(name) == null &&
-            accountDefinitions.get(name) == null && !saveQueue.saving(name)
+        fun usable(name: String) = name.lowercase() !in onlineNames &&
+            accountDefinitions.getByAccount(name) == null &&
+            accountDefinitions.get(name) == null &&
+            !saveQueue.saving(name)
         val saved = saveQueue.savedBotNames().map { it.lowercase() }.toSet()
         val prefix = Settings["bots.namePrefix", ""].trim('"')
         val numbered = Settings["bots.numberedNames", false]

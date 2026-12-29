@@ -1,12 +1,10 @@
 package content.activity.evil_tree
 
 import WorldTest
-import content.bot.isBot
-import content.bot.bot
 import content.bot.EvilTreeBotKit
 import content.bot.behaviour.action.BotEvilTree
-import world.gregs.voidps.engine.entity.character.player.Players
-import world.gregs.voidps.engine.inv.equipment
+import content.bot.bot
+import content.bot.isBot
 import dialogueContinue
 import dialogueOption
 import kotlinx.coroutines.test.runTest
@@ -27,20 +25,22 @@ import world.gregs.voidps.engine.entity.World
 import world.gregs.voidps.engine.entity.character.mode.interact.PlayerOnObjectInteract
 import world.gregs.voidps.engine.entity.character.player.Player
 import world.gregs.voidps.engine.entity.character.player.PlayerRights
-import world.gregs.voidps.engine.entity.character.player.rights
+import world.gregs.voidps.engine.entity.character.player.Players
 import world.gregs.voidps.engine.entity.character.player.combatLevel
+import world.gregs.voidps.engine.entity.character.player.rights
 import world.gregs.voidps.engine.entity.character.player.skill.Skill
 import world.gregs.voidps.engine.entity.character.player.skill.level.Level.hasRequirements
-import world.gregs.voidps.network.login.protocol.visual.update.player.EquipSlot
-import kotlin.random.Random
 import world.gregs.voidps.engine.entity.obj.GameObject
 import world.gregs.voidps.engine.entity.obj.GameObjects
 import world.gregs.voidps.engine.entity.obj.ObjectLayer
 import world.gregs.voidps.engine.inv.add
+import world.gregs.voidps.engine.inv.equipment
 import world.gregs.voidps.engine.inv.inventory
 import world.gregs.voidps.engine.timer.toTicks
+import world.gregs.voidps.network.login.protocol.visual.update.player.EquipSlot
 import world.gregs.voidps.type.Tile
 import java.util.concurrent.TimeUnit
+import kotlin.random.Random
 
 internal class EvilTreeTest : WorldTest() {
 
@@ -506,7 +506,6 @@ internal class EvilTreeTest : WorldTest() {
         assertTrue(visitor in Players)
         assertTrue(EvilTree.active)
     }
-
 
     @Test
     fun `Helpers chop a rootless grown tree and retire at its natural end`() {

@@ -1,5 +1,6 @@
 package content.skill.prayer.list
 
+import content.entity.player.dialogue.type.statement
 import content.entity.player.modal.Tab
 import content.entity.player.modal.tab
 import content.skill.prayer.PrayerConfigs.QUICK_CURSES
@@ -10,8 +11,6 @@ import content.skill.prayer.PrayerConfigs.USING_QUICK_PRAYERS
 import content.skill.prayer.getActivePrayerVarKey
 import content.skill.prayer.isCurses
 import content.skill.prayer.prayersBlocked
-import content.entity.player.dialogue.type.statement
-import world.gregs.voidps.engine.queue.queue
 import world.gregs.voidps.engine.Script
 import world.gregs.voidps.engine.client.message
 import world.gregs.voidps.engine.data.definition.EnumDefinitions
@@ -21,6 +20,7 @@ import world.gregs.voidps.engine.entity.character.player.skill.Skill
 import world.gregs.voidps.engine.entity.character.player.skill.level.Level.has
 import world.gregs.voidps.engine.entity.character.player.skill.level.Level.hasMax
 import world.gregs.voidps.engine.entity.character.sound
+import world.gregs.voidps.engine.queue.queue
 
 class QuickPrayers(val definitions: PrayerDefinitions) : Script {
 

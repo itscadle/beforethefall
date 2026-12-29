@@ -8,11 +8,11 @@ import dialogueContinue
 import dialogueOption
 import equipItem
 import interfaceOption
-import itemOption
 import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
 import io.mockk.verify
+import itemOption
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test

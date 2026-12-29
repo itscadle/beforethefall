@@ -21,6 +21,7 @@ internal object EvilTreeBotKit {
     fun equip(player: Player, type: String, rng: Random = random) {
         val rules = Rows.get("evil_tree_type.$type")
         val target = rng.nextInt(79, 139)
+
         // Interpolate from a legitimate level 79 melee build through the maxed combat build.
         // The native combat-level script derives the actual level from experience.
         fun combat(minimum: Int): Int {
