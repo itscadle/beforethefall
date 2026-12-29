@@ -37,6 +37,8 @@ import world.gregs.voidps.network.client.instruction.CameraMoved
 import world.gregs.voidps.network.client.instruction.FinishRegionLoad
 import world.gregs.voidps.network.login.protocol.encode.sendScript
 import world.gregs.voidps.network.login.protocol.encode.arrowHint
+import world.gregs.voidps.network.login.protocol.encode.playSpeech
+import world.gregs.voidps.network.login.protocol.encode.stopSpeech
 import world.gregs.voidps.type.Tile
 
 class UnstableFoundationsTest : WorldTest() {
@@ -95,18 +97,33 @@ class UnstableFoundationsTest : WorldTest() {
         dragon.face(world.gregs.voidps.type.Direction.NORTH)
         player.npcOption(vant, "Talk-to")
         tick(10)
+        vant.watch(player)
         player.skipDialogues()
         assertEquals("dragon", player.quest(quest))
+        assertFalse(vant.watching(player))
+        assertEquals(world.gregs.voidps.type.Direction.NORTH, vant.direction)
         assertTrue(dragon.watching(squire), "The dragon must track the squire before launching its breath.")
         tick(2)
         assertTrue(dragon.watching(squire), "The dragon must still face the squire when the projectile launches.")
         assertEquals(dragonTile, dragon.tile)
+        // A stale watch or incorrect heading must not redirect the sword swing toward the squire.
+        vant.watch(player)
+        // Observe the impact while the cutscene is active; queued ticks may begin on the next engine update.
+        tickIf(12) { player.quest(quest) == "dragon" && vant.watching(player) }
+        assertEquals("dragon", player.quest(quest))
+        assertFalse(vant.watching(player))
+        assertEquals(world.gregs.voidps.type.Direction.NORTH, vant.direction, "Sir Vant must face north at the breath impact.")
         tickIf { player.quest(quest) == "dragon" }
         assertFalse(dragon.watching(squire))
         assertEquals("assist", player.quest(quest))
         assertEquals("sir_vant_falador_2", vant.transformId)
         tick()
         assertNull(NPCs.findOrNull(player.tile.regionLevel, "unstable_squire"))
+        val goblin = NPCs.findOrNull(player.tile.regionLevel, "goblin_level_2_23")!!
+        assertEquals(player.at(3682, 4941), goblin.tile)
+        assertEquals(player.at(3683, 4941).x, goblin.visuals.face.targetX)
+        assertEquals(player.at(3683, 4941).y, goblin.visuals.face.targetY)
+        assertTrue(goblin.get("unstable_goblin_rummaging", false))
         player.npcOption(vant, "Talk-to")
         tick(10)
         player.skipDialogues()
@@ -155,20 +172,28 @@ class UnstableFoundationsTest : WorldTest() {
                 it["unstable_foundations_route"] = if (wood) 2 else 0
             }
             val skill = if (wood) Skill.Woodcutting else Skill.Mining
+            fun observeSwing() {
+                val frames = mutableListOf<Int>()
+                repeat(8) {
+                    tick()
+                    frames.add(player.visuals.animation.force)
+                }
+                assertTrue(frames.contains(if (wood) 879 else 625), "Both practice and blockage must use native animation: $frames, phase=${player.quest(quest)}, wood=$wood, xp=${player.experience.get(skill)}.")
+            }
             player.inventory.add(if (wood) "bronze_hatchet" else "bronze_pickaxe")
             val blockage = GameObjects.find(player.at(3662, if (wood) 4966 else 4963), if (wood) "unstable_blockage_roots" else "unstable_blockage_rock")
             player.tele(blockage.tile.addX(1))
             player.objectOption(blockage, if (wood) "Chop" else "Mine")
-            tick(5)
+            observeSwing()
             assertEquals("practice", player.quest(quest))
             val resource = if (wood) GameObjects.find(player.at(3677, 4973), "unstable_root_1") else GameObjects.find(player.at(3665, 4966), "unstable_rock_1")
             player.tele(resource.tile.addX(1))
-            repeat(2) { player.objectOption(resource, if (wood) "Chop" else "Mine"); tick(5) }
+            repeat(2) { player.objectOption(resource, if (wood) "Chop" else "Mine"); observeSwing() }
             assertEquals(2, player.levels.getMax(skill))
             assertEquals("clear_exit", player.quest(quest))
             player.tele(blockage.tile.addX(1))
             player.objectOption(blockage, if (wood) "Chop" else "Mine")
-            tick(5)
+            observeSwing()
             assertEquals("passage", player.quest(quest))
             val opening = GameObjects.find(blockage.tile, if (wood) "unstable_blockage_roots_open" else "unstable_blockage_rock_open")
             player.objectOption(opening, "Climb-through")
@@ -307,7 +332,7 @@ class UnstableFoundationsTest : WorldTest() {
         assertEquals("sleep", player.quest(quest))
         assertEquals(player.at(3676, 4954), player.tile)
         var previous = dragon.tile
-        var eating = false
+        var feedingTicks = 0
         repeat(100) {
             if (player.quest(quest) == "sleep") {
                 tick()
@@ -316,16 +341,18 @@ class UnstableFoundationsTest : WorldTest() {
                 assertTrue(player.viewport!!.npcs.contains(dragonIndex), "The dragon must remain in the actual encoded local NPC set during feeding and sleeping.")
                 assertTrue(kotlin.math.abs(dragon.tile.x - previous.x) <= 1 && kotlin.math.abs(dragon.tile.y - previous.y) <= 1, "The dragon must walk, not teleport.")
                 previous = dragon.tile
-                if (dragon.transformId == "unstable_dragon_eating") {
-                    eating = true
-                    assertEquals(player.at(3666, 4961), dragon.tile)
+                if (dragon.tile == player.at(3666, 4961) && player["unstable_foundations_bowl", 0] == 1) {
+                    assertFalse(dragon.transformed, "The dragon must keep its standing pose before the bait disappears.")
+                    if (dragon.visuals.face.targetX == bowl.tile.x && dragon.visuals.face.targetY == bowl.tile.y) feedingTicks++
                 }
             }
         }
-        assertTrue(eating, "The stock eating render animation must occur before sleeping.")
+        assertTrue(feedingTicks >= 4, "The standing dragon must hold its bowl-facing pose before the bait disappears.")
         assertEquals("supplies", player.quest(quest))
         assertEquals(dragonIndex, dragon.index)
         assertEquals("unstable_dragon_sleeping", dragon.transformId)
+        assertEquals(bowl.tile.x, dragon.visuals.face.targetX)
+        assertEquals(bowl.tile.y, dragon.visuals.face.targetY)
         assertEquals(player.at(3666, 4961), dragon.tile)
         assertEquals(0, player["unstable_foundations_bowl", 0])
         assertEquals(0, player.delay)
@@ -378,14 +405,21 @@ class UnstableFoundationsTest : WorldTest() {
         assertEquals("collapse", player.quest(quest))
         assertEquals(dragonIndex, dragon.index, "The roof must not fall before the player retreats.")
         var reachedSafety = false
+        var burningTicks = 0
         repeat(100) {
             if (player.quest(quest) == "collapse") {
                 tick()
                 if (player.tile.within(player.at(3678, 4954), 1)) reachedSafety = true
+                if (player["unstable_foundations_pillar_left", 0] == 4 && player["unstable_foundations_pillar_right", 0] == 4) {
+                    assertTrue(reachedSafety, "Full flames begin after the player retreats.")
+                    assertEquals(dragonIndex, dragon.index, "Both pillars burn before the dragon is crushed.")
+                    burningTicks++
+                }
                 if (dragon.index == -1) assertTrue(reachedSafety, "The dragon was crushed before the player reached safety.")
             }
         }
         assertTrue(reachedSafety, "Player failed to retreat: tile=${player.tile.minus(player.instanceOffset())}, target=${player.at(3678, 4954)}, delay=${player.delay}, mode=${player.mode}")
+        assertTrue(burningTicks >= 10, "Both original burning models must remain visible before the roof collapses.")
         assertEquals("return_kit", player.quest(quest))
         assertEquals(-1, dragon.index, "The same sleeping dragon is removed when the roof collapses.")
         assertEquals(5, player["unstable_foundations_pillar_left", 0])
@@ -528,6 +562,52 @@ class UnstableFoundationsTest : WorldTest() {
     }
 
     @Test
+    fun `Camera rotation immediately refreshes the open native task description`() {
+        io.mockk.mockkStatic("world.gregs.voidps.network.login.protocol.encode.ScriptEncoderKt")
+        try {
+            val player = tutorial("camera", "task_description")
+            val client: world.gregs.voidps.network.client.Client = io.mockk.mockk(relaxed = true)
+            player.client = client
+            player.interfaceOption(player.interfaces.gameFrame, "task_system", "Task System")
+            tick()
+            assertEquals(3522, player.get("task_pinned", -1))
+            assertTrue(player.interfaces.contains("task_system"))
+            get<InstructionHandlers>().handle(player, CameraMoved(100, 200))
+            assertEquals("meet", player.quest(quest))
+            assertEquals(3500, player.get("task_pinned", -1))
+            assertEquals(3500, player.get("task_slot_1", -1))
+            io.mockk.verify(exactly = 1) { client.sendScript(3977, listOf(3500)) }
+            get<InstructionHandlers>().handle(player, CameraMoved(100, 300))
+            io.mockk.verify(exactly = 1) { client.sendScript(3977, listOf(3500)) }
+        } finally {
+            io.mockk.unmockkStatic("world.gregs.voidps.network.login.protocol.encode.ScriptEncoderKt")
+        }
+    }
+
+    @Test
+    fun `The opening task tab receives the native yellow arrow until acknowledged`() {
+        io.mockk.mockkStatic("world.gregs.voidps.network.login.protocol.encode.ScriptEncoderKt")
+        try {
+            for (mode in 1..3) {
+                val player = tutorial("camera", "task_hint_$mode")
+                if (player.interfaces.displayMode != mode) assertTrue(player.interfaces.setDisplayMode(mode))
+                val client: world.gregs.voidps.network.client.Client = io.mockk.mockk(relaxed = true)
+                player.client = client
+                get<InstructionHandlers>().handle(player, CameraMoved(100, 200))
+                assertEquals("meet", player.quest(quest))
+                io.mockk.verify { client.sendScript(736, listOf((746 shl 16) or 36, -1, (548 shl 16) or 129, -1)) }
+                player.interfaceOption(player.interfaces.gameFrame, "task_system", "Task System")
+                tick()
+                assertTrue(player.get("unstable_foundations_task_hint_seen", false))
+                assertEquals("meet", player.quest(quest))
+                io.mockk.verify { client.sendScript(736, listOf(-1, -1, -1, -1)) }
+            }
+        } finally {
+            io.mockk.unmockkStatic("world.gregs.voidps.network.login.protocol.encode.ScriptEncoderKt")
+        }
+    }
+
+    @Test
     fun `Actual native quest row and frame arrows work in all display modes`() {
         val rows = world.gregs.voidps.engine.data.definition.EnumDefinitions.get("quest_list_structs")
         assertEquals(510, rows.int(147))
@@ -629,6 +709,17 @@ class UnstableFoundationsTest : WorldTest() {
             player.tele(bag.tile.addY(1))
             player.objectOption(bag, "Search")
             tick(5)
+            instructed(player, "Speak to Sir Vant again")
+            assertTrue(player.viewport!!.hints.contains(knight.index), "The post-bag hint must point at Sir Vant.")
+            player.tele(knight.tile.addX(1))
+            get<InstructionHandlers>().handle(player, FinishRegionLoad)
+            tick()
+            player.npcOption(knight, "Talk-to")
+            tick(5)
+            player.skipDialogues()
+            tick(5)
+            assertTrue(player["unstable_foundations_supplies_explained", false])
+            assertFalse(player.viewport!!.hints.contains(knight.index), "The hint must clear after his existing instructions.")
             instructed(player, "Use Sir Vant's oil can on the cloth")
             player.itemOption("Rip", "cloth_unstable_foundations")
             tick(4)
@@ -647,6 +738,84 @@ class UnstableFoundationsTest : WorldTest() {
             verifyHint(player, client, 3672, 4967, 150)
         } finally {
             io.mockk.unmockkStatic("world.gregs.voidps.network.login.protocol.encode.HintEncoderKt")
+        }
+    }
+
+
+    @Test
+    fun `Native voice packets match tutorial speakers and both skill routes`() {
+        io.mockk.mockkStatic("world.gregs.voidps.network.login.protocol.encode.SoundEncoderKt")
+        try {
+            for (wood in listOf(false, true)) {
+                val player = tutorial("choose", "voice_route_$wood")
+                val client: world.gregs.voidps.network.client.Client = io.mockk.mockk(relaxed = true)
+                player.client = client
+                val roddeck = NPCs.findOrNull(player.tile.regionLevel, "unstable_roddeck")!!
+                player.tele(roddeck.tile.addX(1))
+                player.npcOption(roddeck, "Talk-to")
+                tick(5)
+                player.skipDialogues()
+                for (id in listOf(1102, 1085, 1068)) {
+                    io.mockk.verify(exactly = 1) { client.playSpeech(id, 0, 255, 1) }
+                }
+                io.mockk.verifyOrder {
+                    client.stopSpeech()
+                    client.playSpeech(1102, 0, 255, 1)
+                    client.stopSpeech()
+                    client.playSpeech(1085, 0, 255, 1)
+                    client.stopSpeech()
+                    client.playSpeech(1068, 0, 255, 1)
+                    client.stopSpeech()
+                }
+                player.dialogueOption(if (wood) 2 else 1)
+                tick(5)
+                assertEquals("blockage", player.quest(quest))
+                io.mockk.verify(exactly = 1) { client.playSpeech(if (wood) 1031 else 1037, 0, 255, 1) }
+                val blockage = GameObjects.find(player.at(3662, if (wood) 4966 else 4963), if (wood) "unstable_blockage_roots" else "unstable_blockage_rock")
+                player.tele(blockage.tile.addX(1))
+                get<InstructionHandlers>().handle(player, FinishRegionLoad)
+                tick()
+                player.objectOption(blockage, if (wood) "Chop" else "Mine")
+                tick(5)
+                assertEquals("practice", player.quest(quest))
+                io.mockk.verify(exactly = 1) { client.playSpeech(if (wood) 1101 else 1067, 0, 255, 1) }
+                val resource = if (wood) GameObjects.find(player.at(3677, 4973), "unstable_root_1") else GameObjects.find(player.at(3665, 4966), "unstable_rock_1")
+                player.tele(resource.tile.addX(1))
+                get<InstructionHandlers>().handle(player, FinishRegionLoad)
+                tick()
+                repeat(3) { player.objectOption(resource, if (wood) "Chop" else "Mine"); tick(5) }
+                assertEquals("clear_exit", player.quest(quest))
+                io.mockk.verify(exactly = 1) { client.playSpeech(if (wood) 1142 else 1074, 0, 255, 1) }
+                player.tele(blockage.tile.addX(1))
+                get<InstructionHandlers>().handle(player, FinishRegionLoad)
+                tick()
+                player.objectOption(blockage, if (wood) "Chop" else "Mine")
+                tick(5)
+                assertEquals("passage", player.quest(quest))
+                io.mockk.verify(exactly = 1) { client.playSpeech(1065, 0, 255, 1) }
+            }
+            for (male in listOf(false, true)) {
+                val player = tutorial("meet", "voice_intro_$male") { it.body.male = male }
+                val client: world.gregs.voidps.network.client.Client = io.mockk.mockk(relaxed = true)
+                player.client = client
+                val knight = NPCs.findOrNull(player.tile.regionLevel, "unstable_sir_vant_door")!!
+                player.tele(knight.tile.addY(-1))
+                get<InstructionHandlers>().handle(player, FinishRegionLoad)
+                tick()
+                player.npcOption(knight, "Talk-to")
+                tick(10)
+                player.skipDialogues()
+                io.mockk.verify(exactly = 1) { client.playSpeech(if (male) 1850 else 373, 0, 255, 1) }
+                io.mockk.verify(exactly = 1) { client.playSpeech(770, 0, 255, 1) }
+                tickIf { player.quest(quest) == "dragon" }
+                tick(3)
+                assertEquals("assist", player.quest(quest))
+                for (id in listOf(1319, 1284, 1292, 1215)) {
+                    io.mockk.verify(exactly = 1) { client.playSpeech(id, 0, 255, 1) }
+                }
+            }
+        } finally {
+            io.mockk.unmockkStatic("world.gregs.voidps.network.login.protocol.encode.SoundEncoderKt")
         }
     }
 
