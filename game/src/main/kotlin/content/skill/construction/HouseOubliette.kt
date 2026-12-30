@@ -27,16 +27,35 @@ import world.gregs.voidps.type.random
 class HouseOubliette : Script {
     init {
         moved {
-            if (contains("house_owner") && !softTimers.contains("oubliette") && oublietteFloor() != null) {
+            if (!contains("house_owner") && !softTimers.contains("oubliette")) {
+                return@moved
+            }
+            if (oublietteFloor() == null) {
+                // Restore the normal render set on the first dry tile, not the next damage tick.
+                softTimers.stop("oubliette")
+            } else if (!softTimers.contains("oubliette")) {
                 softTimers.start("oubliette")
             }
         }
 
         timerStart("oubliette") {
             if (oublietteFloor() == "tentacle_pool") {
-                renderEmote("swim")
+                if (visuals.tele) {
+                    renderEmote("swim")
+                } else {
+                    // Let the step from the dry tile finish before switching to swimming.
+                    softTimers.start("oubliette_swim")
+                }
             }
             2
+        }
+
+        timerStart("oubliette_swim") { 1 }
+        timerTick("oubliette_swim") {
+            if (oublietteFloor() == "tentacle_pool") {
+                renderEmote("swim")
+            }
+            Timer.CANCEL
         }
 
         timerTick("oubliette") {
@@ -59,6 +78,7 @@ class HouseOubliette : Script {
         }
 
         timerStop("oubliette") {
+            softTimers.clear("oubliette_swim")
             clearRenderEmote()
         }
     }

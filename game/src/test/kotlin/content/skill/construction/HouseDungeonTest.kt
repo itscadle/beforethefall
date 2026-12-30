@@ -28,15 +28,18 @@ import org.junit.jupiter.params.provider.CsvSource
 import world.gregs.voidps.engine.client.ui.dialogue
 import world.gregs.voidps.engine.client.ui.hasOpen
 import world.gregs.voidps.engine.data.definition.AnimationDefinitions
+import world.gregs.voidps.engine.data.definition.RenderEmoteDefinitions
 import world.gregs.voidps.engine.data.definition.Tables
 import world.gregs.voidps.engine.entity.character.move.tele
 import world.gregs.voidps.engine.entity.character.npc.NPC
 import world.gregs.voidps.engine.entity.character.npc.NPCs
 import world.gregs.voidps.engine.entity.character.player.Player
+import world.gregs.voidps.engine.entity.character.player.appearance
 import world.gregs.voidps.engine.entity.character.player.skill.Skill
 import world.gregs.voidps.engine.entity.character.player.skill.level.Level
 import world.gregs.voidps.engine.entity.obj.GameObject
 import world.gregs.voidps.engine.entity.obj.GameObjects
+import world.gregs.voidps.engine.get
 import world.gregs.voidps.engine.inv.add
 import world.gregs.voidps.engine.inv.inventory
 import world.gregs.voidps.type.Tile
@@ -401,6 +404,38 @@ class HouseDungeonTest : WorldTest() {
         guest.objectOption(closed, option)
         tickIf(8) { guest.visuals.animation.force !in setOf(dry, wet) }
         assertEquals(if (inCage && floor == "tentacle_pool") wet else dry, guest.visuals.animation.force)
+    }
+
+    @Test
+    fun `Pool entrance uses walking until arrival and exit immediately restores walking`() {
+        val owner = createOwner("oubliette", "oubliette_prison" to "bone_cage", "oubliette_floor" to "tentacle_pool")
+        owner.enterPortal()
+        val closed = owner.objects(below, "bone_cage_door_closed").single()
+        val center = owner.zone(below).tile.add(3, 3)
+        val across = Door.tile(closed, 1)
+        val (inside, outside) = if (closed.tile.distanceTo(center) <= across.distanceTo(center)) {
+            closed.tile to across
+        } else {
+            across to closed.tile
+        }
+        val guest = guest(owner, outside)
+        val dry = guest.appearance.emote
+        val wet = get<RenderEmoteDefinitions>().get("swim").id
+        assertNotEquals(wet, dry)
+        guest.levels.set(Skill.Thieving, 99)
+        roll(0)
+        tick()
+        guest.objectOption(closed, "Pick-lock")
+        tickIf(12) { guest.tile != inside }
+        assertEquals(dry, guest.appearance.emote, "Entry step should retain the normal walking render set")
+        tick()
+        assertEquals(wet, guest.appearance.emote)
+        tickIf(8) { !GameObjects.contains(closed) }
+        guest.objectOption(closed, "Pick-lock")
+        tickIf(12) { guest.tile != outside }
+        assertEquals(dry, guest.appearance.emote, "Leaving the pool restores normal walking immediately")
+        tick(3)
+        assertEquals(dry, guest.appearance.emote)
     }
 
     @Test
