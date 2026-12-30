@@ -11,6 +11,7 @@ import world.gregs.voidps.engine.entity.character.player.name
 import world.gregs.voidps.engine.entity.character.mode.combat.CombatMovement
 import content.bot.Bot
 import content.bot.BotManager
+import content.entity.player.combat.special.specialAttack
 import content.entity.player.combat.special.specialAttackEnergy
 import world.gregs.voidps.network.login.protocol.visual.update.player.EquipSlot
 import world.gregs.voidps.engine.entity.character.player.equip.equipped
@@ -38,6 +39,10 @@ import world.gregs.voidps.type.Direction
 import world.gregs.voidps.engine.entity.obj.GameObjects
 import world.gregs.voidps.engine.get
 import world.gregs.voidps.engine.inv.equipment
+import world.gregs.voidps.engine.inv.inventory
+import world.gregs.voidps.engine.inv.add
+import world.gregs.voidps.engine.entity.character.mode.EmptyMode
+import world.gregs.voidps.engine.inv.clear
 import kotlin.math.absoluteValue
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -410,6 +415,37 @@ class HousePartyBotsTest : WorldTest() {
             assertEquals(2, replies.size, "Both guests should receive a host acknowledgement: $replies")
         } finally {
             human.leaveHouse()
+            ownerCleanup(guest)
+            ownerCleanup(host)
+        }
+    }
+
+
+    @Test
+    fun `Finished and interrupted special attacks restore the main weapon even without an active opponent`() {
+        val host = member("rimmington", "poh_host")
+        val name = (0..200).map { "spec_restore$it" }.first { it.hashCode().absoluteValue % 6 == 3 }
+        val guest = member("rimmington", "poh_guest", name)
+        try {
+            act(host)
+            act(guest)
+            val player = guest.player
+            player["poh_main_weapon"] = "abyssal_whip"
+            player["poh_spec_weapon"] = "dragon_mace"
+            player["poh_spec_energy"] = 250
+            for (queued in listOf(false, true)) {
+                player.mode = EmptyMode
+                player.inventory.clear()
+                player.inventory.add("abyssal_whip")
+                player.equipment.set(EquipSlot.Weapon.index, "dragon_mace")
+                player.specialAttackEnergy = 1000
+                player.specialAttack = queued
+                act(guest)
+                assertEquals("abyssal_whip", player.equipped(EquipSlot.Weapon).id)
+                assertFalse(player.specialAttack)
+                assertEquals(1, player.inventory.count("dragon_mace"))
+            }
+        } finally {
             ownerCleanup(guest)
             ownerCleanup(host)
         }

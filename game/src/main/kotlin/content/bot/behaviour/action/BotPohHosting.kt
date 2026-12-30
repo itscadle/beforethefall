@@ -412,8 +412,25 @@ data object BotPohHosting : BotAction {
 
     private fun maybeSpecial(bot: Bot, world: BotWorld, frame: BehaviourFrame) {
         val player = bot.player
-        val fight = player.mode as? CombatMovement ?: return
-        if (!pvpArea(player) || fight.target !is Player || fight.target.dead) return
+        val fight = player.mode as? CombatMovement
+        val target = fight?.target as? Player
+        val fightingPlayer = pvpArea(player) && target != null && !target.dead
+        val spec = player.get<String>("poh_spec_weapon")
+        val main = player.get<String>("poh_main_weapon")
+        val worn = player.equipped(EquipSlot.Weapon).id
+        // Restore the main weapon even when combat was interrupted, the opponent died,
+        // or the next target is a dungeon NPC. Otherwise a bot can carry its spent special
+        // weapon into the next fight and swing it normally for several hits.
+        if (spec != null && main != null && spec != main && worn == spec && (!player.specialAttack || !fightingPlayer)) {
+            player.specialAttack = false
+            BotSpecAttack(spec, main, player["poh_spec_energy", 250]).update(bot, world, frame)
+            player["poh_next_spec"] = GameLoop.tick + 10 + random.nextInt(15)
+            return
+        }
+        if (!fightingPlayer) {
+            if (spec != null) player.specialAttack = false
+            return
+        }
         player.get<String>("poh_death_prayer")?.let { prayer ->
             if (!player["poh_bomber_armed", false] && fight.started) {
                 player.levels.set(Skill.Constitution, 10)
@@ -422,9 +439,7 @@ data object BotPohHosting : BotAction {
             BotPray(prayer).update(bot, world, frame)
             return
         }
-        val spec = player.get<String>("poh_spec_weapon") ?: return
-        val main = player.get<String>("poh_main_weapon") ?: return
-        val worn = player.equipped(EquipSlot.Weapon).id
+        if (spec == null || main == null) return
         if (player.specialAttack || worn == spec || (fight.started && GameLoop.tick >= player["poh_next_spec", 0])) {
             BotSpecAttack(spec, main, player["poh_spec_energy", 250]).update(bot, world, frame)
             if (player.specialAttack) player["poh_next_spec"] = GameLoop.tick + 10 + random.nextInt(15)
