@@ -1,11 +1,11 @@
 package content.bot.behaviour.action
 
 import content.area.troll_country.god_wars_dungeon.zaros.Nex
+import content.area.troll_country.god_wars_dungeon.zaros.NexKit
 import content.bot.Bot
 import content.bot.behaviour.BehaviourFrame
 import content.bot.behaviour.BehaviourState
 import content.bot.behaviour.BotWorld
-import content.area.troll_country.god_wars_dungeon.zaros.NexKit
 import content.bot.isBot
 import content.bot.isStandIn
 import content.entity.combat.target

@@ -12,8 +12,12 @@ import world.gregs.voidps.engine.data.definition.NPCDefinitions
 import world.gregs.voidps.engine.data.definition.QuestDefinitions
 import world.gregs.voidps.engine.data.file.FileStorage
 import world.gregs.voidps.engine.entity.character.player.skill.Skill
+import world.gregs.voidps.engine.entity.character.player.skill.exp.Experience
+import world.gregs.voidps.engine.entity.character.player.skill.level.Level
 import world.gregs.voidps.type.Tile
+import world.gregs.voidps.web.hiscores.HiscoresService.Companion.combatLevel
 import world.gregs.voidps.web.hiscores.HiscoresService.Companion.eligibleForHiscores
+import world.gregs.voidps.web.hiscores.HiscoresService.Companion.skillLevel
 import java.io.File
 import java.time.Instant
 import kotlin.test.assertEquals
@@ -128,14 +132,16 @@ class HiscoresEligibilityTest {
             ids.mapIndexed { index, id -> id to index }.toMap(),
         )
         val storage = FileStorage(directory)
-        storage.save(listOf(
-            save("player", 60).copy(
-                kills = mapOf("nex" to 2, "nex_soul_split" to 3, "nex_deflect_melee" to 4, "nex_wrath" to 5, "another_boss" to 1),
-                records = mapOf("nex" to 20_000, "nex_wrath" to 12_000, "nex_soul_split_duo" to 8_000, "nex_deflect_melee_duo" to 6_000),
+        storage.save(
+            listOf(
+                save("player", 60).copy(
+                    kills = mapOf("nex" to 2, "nex_soul_split" to 3, "nex_deflect_melee" to 4, "nex_wrath" to 5, "another_boss" to 1),
+                    records = mapOf("nex" to 20_000, "nex_wrath" to 12_000, "nex_soul_split_duo" to 8_000, "nex_deflect_melee_duo" to 6_000),
+                ),
+                save("moderator", 50, rights = "mod").copy(kills = mapOf("nex_wrath" to 10)),
+                save("admin", 100, rights = "admin").copy(kills = mapOf("nex_soul_split" to 100)),
             ),
-            save("moderator", 50, rights = "mod").copy(kills = mapOf("nex_wrath" to 10)),
-            save("admin", 100, rights = "admin").copy(kills = mapOf("nex_soul_split" to 100)),
-        ))
+        )
         val service = HiscoresService(storage, quests)
         assertEquals(listOf("nex", "another_boss"), service.bosses.keys.toList())
         val kills = assertNotNull(service.bossKills("nex", null, 0, 10))
@@ -152,6 +158,50 @@ class HiscoresEligibilityTest {
         assertEquals(100, admin.kills)
         assertNull(admin.rank)
         assertEquals(1, assertNotNull(service.compare("player", "moderator")).bosses.count { it.boss == "nex" })
+    }
+
+    @Test
+    fun `Temporary boosts and drains cannot change any earned website level`() {
+        val xp = IntArray(Skill.count) { index ->
+            val skill = Skill.all[index]
+            (Level.experience(skill, skill.maximum()).toLong() * 10).toInt()
+        }
+        xp[Skill.Dungeoneering.ordinal] = Experience.MAXIMUM_EXPERIENCE
+        val drained = IntArray(Skill.count) { Skill.all[it].maximum() }
+        drained[Skill.Summoning.ordinal] = 56
+        drained[Skill.Prayer.ordinal] = 1
+        drained[Skill.Constitution.ordinal] = 720
+        drained[Skill.Attack.ordinal] = 115
+        drained[Skill.Strength.ordinal] = 110
+        drained[Skill.Dungeoneering.ordinal] = 110
+        val maxed = save("maxed", 1).copy(experience = xp, levels = drained)
+        val boostedNewbie = save("newbie", 1).copy(
+            experience = Experience.defaultExperience.clone(),
+            levels = IntArray(Skill.count) { Skill.all[it].maximum() },
+        )
+        val storage = FileStorage(directory)
+        storage.save(listOf(maxed, boostedNewbie))
+        val service = HiscoresService(storage, quests, members = true)
+
+        val profile = assertNotNull(service.player("maxed"))
+        assertEquals(2496, profile.totalLevel)
+        assertEquals(138, profile.combatLevel)
+        assertEquals(25, profile.maxedSkills)
+        assertEquals(126, maxed.combatLevel(members = false))
+        val skills = assertNotNull(service.playerSkills("maxed"))
+        assertEquals(2496, skills.totalLevel)
+        assertEquals(25, skills.maxedCount)
+        assertTrue(skills.items.all { it.level == it.maxLevel && it.progressPercent == 100 })
+        assertEquals(99, assertNotNull(service.skill("summoning", "maxed", null, 0, 10)).items.single().level)
+        assertEquals(120, assertNotNull(service.skill("dungeoneering", "maxed", null, 0, 10)).items.single().level)
+        assertEquals(2496, service.overall("maxed", null, 0, 10).items.single().totalLevel)
+        assertEquals(2496, service.searchPlayers("maxed", 10).single().totalLevel)
+        assertEquals(2496, assertNotNull(service.compare("maxed", "newbie")).a.totalLevel)
+        assertEquals("skiller", assertNotNull(service.player("newbie")).mode)
+        assertEquals(34, assertNotNull(service.player("newbie")).totalLevel)
+        val justBelow = xp.clone().also { it[Skill.Summoning.ordinal]-- }
+        assertEquals(98, maxed.copy(experience = justBelow).skillLevel(Skill.Summoning))
+        assertEquals(99, maxed.skillLevel(Skill.Summoning))
     }
 
     private fun service(): HiscoresService {

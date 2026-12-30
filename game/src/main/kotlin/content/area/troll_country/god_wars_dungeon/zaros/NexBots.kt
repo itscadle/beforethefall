@@ -162,7 +162,9 @@ class NexBots : Script {
             if (!World.timers.contains(TIMER)) World.timers.start(TIMER)
         }
 
-        fun clearManual() { manual = false }
+        fun clearManual() {
+            manual = false
+        }
     }
 }
 

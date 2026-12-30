@@ -2,17 +2,19 @@ package world.gregs.voidps.web.hiscores
 
 import world.gregs.voidps.engine.data.PlayerSave
 import world.gregs.voidps.engine.data.RecentEvent
+import world.gregs.voidps.engine.data.Settings
 import world.gregs.voidps.engine.data.Storage
 import world.gregs.voidps.engine.data.definition.BossEncounters
 import world.gregs.voidps.engine.data.definition.NPCDefinitions
 import world.gregs.voidps.engine.data.definition.QuestDefinitions
 import world.gregs.voidps.engine.entity.character.player.skill.Skill
+import world.gregs.voidps.engine.entity.character.player.skill.exp.Experience
+import world.gregs.voidps.engine.entity.character.player.skill.level.Level
 import world.gregs.voidps.web.PeriodicSnapshot
 import world.gregs.voidps.web.api.model.*
 import java.time.Instant
 import java.util.IdentityHashMap
 import kotlin.math.abs
-import kotlin.math.floor
 
 /**
  * Serves hiscores leaderboards and player profiles from a [PeriodicSnapshot] of [Storage] rebuilt
@@ -29,6 +31,7 @@ class HiscoresService(
     private val storage: Storage,
     private val quests: QuestDefinitions,
     refreshMillis: Long = REFRESH_MS,
+    private val members: Boolean = Settings["world.members", false],
 ) {
 
     val dungeoneeringBosses = NPCDefinitions.definitions
@@ -282,7 +285,7 @@ class HiscoresService(
             overallRank = profile.overallRank,
             totalLevel = save.totalLevel(),
             totalXp = save.totalXp(),
-            combatLevel = save.combatLevel(),
+            combatLevel = save.combatLevel(members),
             questPoints = save.questPoints(),
             questPointsMax = questPointsMax,
             maxedSkills = maxedSkills,
@@ -563,9 +566,14 @@ class HiscoresService(
             }
         }
 
+        // Saved XP is measured in tenths. Native level thresholds truncate to whole XP.
+        private val levelXp = LongArray(Skill.Dungeoneering.maximum() + 1) { Level.experience(it).toLong() * 10 }
+
         internal fun PlayerSave.skillLevel(skill: Skill): Int {
-            val raw = levels.getOrElse(skill.ordinal) { 1 }
-            return if (skill == Skill.Constitution) raw / 10 else raw
+            val xp = experience.getOrElse(skill.ordinal) { Experience.defaultExperience[skill.ordinal] }.toLong()
+            val maximum = skill.displayMax()
+            val index = levelXp.binarySearch(xp, fromIndex = 1, toIndex = maximum + 1)
+            return if (index >= 0) index else (-index - 2).coerceIn(1, maximum)
         }
 
         internal fun PlayerSave.skillXp(skill: Skill): Long = experience.getOrElse(skill.ordinal) { 0 }.toLong() / 10
@@ -623,19 +631,17 @@ class HiscoresService(
             return Instant.ofEpochMilli(millis).toString()
         }
 
-        internal fun PlayerSave.combatLevel(): Int {
-            val defence = skillLevel(Skill.Defence)
-            val hitpoints = skillLevel(Skill.Constitution)
-            val prayer = skillLevel(Skill.Prayer)
-            val attack = skillLevel(Skill.Attack)
-            val strength = skillLevel(Skill.Strength)
-            val ranged = skillLevel(Skill.Ranged)
-            val magic = skillLevel(Skill.Magic)
-            val base = (defence + hitpoints + prayer / 2) * 0.25
-            val melee = (attack + strength) * 0.325
-            val range = (ranged * 1.5) * 0.325
-            val mage = (magic * 1.5) * 0.325
-            return floor(base + maxOf(melee, range, mage)).toInt()
+        /** Same integer formula as the game's native CombatLevel script, using earned levels. */
+        internal fun PlayerSave.combatLevel(members: Boolean = Settings["world.members", false]): Int {
+            val melee = skillLevel(Skill.Attack) + skillLevel(Skill.Strength)
+            val ranged = skillLevel(Skill.Ranged) * 3 / 2
+            val magic = skillLevel(Skill.Magic) * 3 / 2
+            val highest = maxOf(melee, ranged, magic) * 13
+            var defence = skillLevel(Skill.Defence) + skillLevel(Skill.Constitution) + skillLevel(Skill.Prayer) / 2
+            if (members) {
+                defence += skillLevel(Skill.Summoning) / 2
+            }
+            return (highest / 10 + defence) / 4
         }
 
         internal fun Skill.id(): String = name.lowercase()

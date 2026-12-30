@@ -26,6 +26,8 @@ jobs:
     name: Build
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      cache_ready: ${{ steps.cache-ready.outputs.exists }}
     steps:
       - name: Checkout repository code
         uses: actions/checkout@v4
@@ -50,33 +52,73 @@ jobs:
 
       - name: Restore game cache files from cache
         id: cache-files
-        uses: actions/cache@v3
+        uses: actions/cache/restore@v4
         with:
-          key: cache-${{ env.cache_version }}-${{ hashFiles('data/cache/main_file_cache.idx255') }}
+          key: cache-${{ env.cache_version }}-complete-v1
           path: data/cache/
           enableCrossOsArchive: 'true'
-          restore-keys:
-            cache-${{ env.cache_version }}
-            cache-
+          restore-keys: |
+            cache-${{ env.cache_version }}-
+
+      - name: Check cache and configured download credentials
+        id: cache-source
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        run: |
+          if [ -s data/cache/main_file_cache.dat2 ] && [ -s data/cache/main_file_cache.idx255 ]; then
+            echo "download=false" >> "$GITHUB_OUTPUT"
+          elif [ -n "$AWS_ACCESS_KEY_ID" ] && [ -n "$AWS_SECRET_ACCESS_KEY" ]; then
+            echo "download=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "download=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Download game cache files
-        if: steps.cache-files.outputs.cache-hit != 'true'
+        if: steps.cache-source.outputs.download == 'true'
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           AWS_DEFAULT_REGION: eu-west-2
         run: aws s3 cp --recursive s3://void-rsps/caches/${{ env.CACHE_VERSION }}/ data/cache/
 
+      - name: Verify game cache files
+        id: cache-ready
+        env:
+          REQUIRED: ${{ steps.cache-source.outputs.download }}
+        run: |
+          if [ -s data/cache/main_file_cache.dat2 ] && [ -s data/cache/main_file_cache.idx255 ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          elif [ "$REQUIRED" = "true" ]; then
+            echo "::error::The configured cache download did not supply the required files."
+            exit 1
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No authorized game cache is configured for GitHub Pages; optional static site deployment skipped. The locally hosted game website is unaffected."
+          fi
+
+      - name: Save verified cache
+        if: steps.cache-ready.outputs.exists == 'true' && steps.cache-files.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          key: cache-${{ env.cache_version }}-complete-v1
+          path: data/cache/
+          enableCrossOsArchive: 'true'
+
       - name: Build static site
+        if: steps.cache-ready.outputs.exists == 'true'
         run: ./gradlew :web:site:run
 
       - name: Generate item sprites
+        if: steps.cache-ready.outputs.exists == 'true'
         run: ./gradlew :tools:icon:dumpItemSprites -Pargs="data/cache/ build/pages/images/items/"
 
       - name: Setup Pages
+        if: steps.cache-ready.outputs.exists == 'true'
         uses: actions/configure-pages@v5
 
       - name: Upload artifact
+        if: steps.cache-ready.outputs.exists == 'true'
         uses: actions/upload-pages-artifact@v3
         with:
           path: build/pages
@@ -84,6 +126,7 @@ jobs:
   deploy:
     name: Deploy
     needs: build
+    if: needs.build.outputs.cache_ready == 'true'
     runs-on: ubuntu-latest
     environment:
       name: github-pages

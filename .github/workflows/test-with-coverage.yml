@@ -48,8 +48,11 @@ jobs:
 
       - name: Check if secrets exists
         id: check_secret
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
         run: |
-          if [ -n "${{ secrets.AWS_ACCESS_KEY_ID }}" ]; then
+          if [ -n "$AWS_ACCESS_KEY_ID" ] && [ -n "$AWS_SECRET_ACCESS_KEY" ]; then
             echo "exists=true" >> $GITHUB_OUTPUT
           else
             echo "exists=false" >> $GITHUB_OUTPUT
@@ -63,17 +66,25 @@ jobs:
 
       - name: Restore game cache files from cache
         id: cache-files
-        uses: actions/cache@v3
+        uses: actions/cache/restore@v4
         with:
-          key: cache-${{ env.cache_version }}-${{ hashFiles('data/cache/main_file_cache.idx255') }}
+          key: cache-${{ env.cache_version }}-complete-v1
           path: data/cache/
           enableCrossOsArchive: 'true'
-          restore-keys:
-            cache-${{ env.cache_version }}
-            cache-
+          restore-keys: |
+            cache-${{ env.cache_version }}-
+
+      - name: Check restored cache
+        id: restored-cache
+        run: |
+          if [ -s data/cache/main_file_cache.idx255 ] && [ -s data/cache/main_file_cache.dat2 ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Download game cache files (on main branch only)
-        if: steps.check_secret.outputs.exists == 'true' && steps.cache-files.outputs.cache-hit != 'true'
+        if: github.ref == 'refs/heads/main' && steps.check_secret.outputs.exists == 'true' && steps.restored-cache.outputs.exists != 'true'
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
@@ -83,11 +94,20 @@ jobs:
       - name: Check if cache files exist
         id: check-cache-files
         run: |
-          if [ -f "data/cache/main_file_cache.idx255" ] && [ -f "data/cache/main_file_cache.dat2" ]; then
+          if [ -s "data/cache/main_file_cache.idx255" ] && [ -s "data/cache/main_file_cache.dat2" ]; then
             echo "cache_exists=true" >> $GITHUB_OUTPUT
           else
             echo "cache_exists=false" >> $GITHUB_OUTPUT
+            echo "::notice::No game cache available; running cache-independent unit tests."
           fi
+
+      - name: Save verified cache
+        if: steps.check-cache-files.outputs.cache_exists == 'true' && steps.cache-files.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          key: cache-${{ env.cache_version }}-complete-v1
+          path: data/cache/
+          enableCrossOsArchive: 'true'
 
       - name: Run all tests
         if: steps.check-cache-files.outputs.cache_exists == 'true'

@@ -788,7 +788,9 @@ class BotCommands(
 
         fun cancelRequests() = requests.clear()
 
-        fun cancelRequests(allocation: String) { requests.remove(allocation) }
+        fun cancelRequests(allocation: String) {
+            requests.remove(allocation)
+        }
 
         private val NUMBERED_NAME = Regex("Bot \\d+")
     }

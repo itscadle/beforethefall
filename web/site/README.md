@@ -89,14 +89,17 @@ Existing native game startup and shutdown are unchanged; the website content is 
 ### Native 634 Grand Exchange item art
 
 The existing upstream renderer creates item icons directly from the local cache:
+
 ```
 ./gradlew :tools:icon:dumpItemSprites
 ```
+
 This is a separate optional asset-generation task, **never** a startup requirement.
 The default output is `build/pages/images/items`, matching existing API URLs. If your
 site output directory differs, pass `-Pargs="<cache-dir> <site-output>/images/items"`.
 Both ordinary and HD sprites are rendered; missing sprites show category labels rather
 than a broken image. No wiki, remote sprite API, or additional runtime dependency is needed.
+
 ### Nex boss portrait
 
 The small Nex portrait is cropped from Jagex's archived character profile artwork, [preserved by Darkan](https://wiki.darkan.org/File:Nex_profile.png). It is a bundled static image, not a runtime image request.
