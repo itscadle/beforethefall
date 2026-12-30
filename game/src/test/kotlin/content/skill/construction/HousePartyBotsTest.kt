@@ -1,28 +1,19 @@
 package content.skill.construction
 
 import WorldTest
-import objectOption
-import playerOption
-import content.quest.instance
-import content.quest.joinInstance
-import content.social.chat.ChatHistory
-import world.gregs.voidps.network.client.instruction.ChatPublic
-import world.gregs.voidps.engine.entity.character.player.name
-import world.gregs.voidps.engine.entity.character.mode.combat.CombatMovement
 import content.bot.Bot
 import content.bot.BotManager
-import content.entity.player.combat.special.specialAttack
-import content.entity.player.combat.special.specialAttackEnergy
-import content.entity.combat.hit.Damage
-import content.entity.combat.hit.Hit
-import world.gregs.voidps.engine.entity.item.Item
-import world.gregs.voidps.network.login.protocol.visual.update.player.EquipSlot
-import world.gregs.voidps.engine.entity.character.player.equip.equipped
 import content.bot.allocation.BotSpawns
 import content.bot.allocation.BotWeightedSpawn
 import content.bot.behaviour.BehaviourFrame
 import content.bot.behaviour.BotGameWorld
 import content.bot.behaviour.action.BotPohHosting
+import content.entity.combat.hit.Damage
+import content.entity.combat.hit.Hit
+import content.entity.player.combat.special.specialAttack
+import content.entity.player.combat.special.specialAttackEnergy
+import content.quest.instance
+import content.quest.joinInstance
 import content.skill.construction.House.Companion.arrival
 import content.skill.construction.House.Companion.houseBase
 import content.skill.construction.House.Companion.houseOwner
@@ -33,21 +24,31 @@ import content.skill.construction.HouseGrid.roomZone
 import content.skill.construction.HouseHotspots.houseFurniture
 import content.skill.construction.HouseRooms.houseRoomIds
 import content.skill.construction.HouseRooms.houseRoomPositions
+import content.social.chat.ChatHistory
+import objectOption
 import org.junit.jupiter.api.Test
+import playerOption
+import world.gregs.voidps.engine.GameLoop
 import world.gregs.voidps.engine.data.SettingsReload
 import world.gregs.voidps.engine.data.definition.Tables
+import world.gregs.voidps.engine.entity.character.mode.EmptyMode
+import world.gregs.voidps.engine.entity.character.mode.combat.CombatMovement
 import world.gregs.voidps.engine.entity.character.move.tele
+import world.gregs.voidps.engine.entity.character.player.equip.equipped
+import world.gregs.voidps.engine.entity.character.player.name
 import world.gregs.voidps.engine.entity.character.player.skill.Skill
-import world.gregs.voidps.type.Direction
+import world.gregs.voidps.engine.entity.item.Item
+import world.gregs.voidps.engine.entity.obj.GameObject
 import world.gregs.voidps.engine.entity.obj.GameObjects
 import world.gregs.voidps.engine.entity.obj.ObjectShape
-import world.gregs.voidps.engine.GameLoop
 import world.gregs.voidps.engine.get
+import world.gregs.voidps.engine.inv.add
+import world.gregs.voidps.engine.inv.clear
 import world.gregs.voidps.engine.inv.equipment
 import world.gregs.voidps.engine.inv.inventory
-import world.gregs.voidps.engine.inv.add
-import world.gregs.voidps.engine.entity.character.mode.EmptyMode
-import world.gregs.voidps.engine.inv.clear
+import world.gregs.voidps.network.client.instruction.ChatPublic
+import world.gregs.voidps.network.login.protocol.visual.update.player.EquipSlot
+import world.gregs.voidps.type.Direction
 import kotlin.math.absoluteValue
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -60,11 +61,11 @@ class HousePartyBotsTest : WorldTest() {
         for (id in HousePartyBots.ALLOCATIONS) {
             val allocation = BotSpawns.get(id) as BotWeightedSpawn
             val counts = allocation.roles.associate { it.id to 0 }.toMutableMap()
-            repeat(54) {
+            repeat(60) {
                 val next = assertNotNull(allocation.allocate(counts))
                 counts[next.id] = counts.getValue(next.id) + 1
             }
-            assertEquals(mapOf("poh_host" to 1, "poh_advertiser" to 3, "poh_guest" to 50), counts)
+            assertEquals(mapOf("poh_host" to 1, "poh_advertiser" to 3, "poh_guest" to 50, "poh_social" to 6), counts)
             assertEquals(0, allocation.count)
         }
     }
@@ -153,8 +154,11 @@ class HousePartyBotsTest : WorldTest() {
                 dungeonRing = dungeonRing || (guests[2].player["house_ring", ""] == "combat" && guests[2].player.tile.level == base.level)
                 val prisoner = guests[3].player
                 trapdoor = trapdoor || prisoner.tile.zone == roomZone(base, HousePartyLayout.oubliette)
-                if (!triedAfterDeadline && !prisoner.delayed && prisoner.tile.zone == roomZone(base, HousePartyLayout.oubliette) &&
-                    prisoner.tile.x - prisoner.tile.zone.tile.x in 2..5 && prisoner.tile.y - prisoner.tile.zone.tile.y in 2..5
+                if (!triedAfterDeadline &&
+                    !prisoner.delayed &&
+                    prisoner.tile.zone == roomZone(base, HousePartyLayout.oubliette) &&
+                    prisoner.tile.x - prisoner.tile.zone.tile.x in 2..5 &&
+                    prisoner.tile.y - prisoner.tile.zone.tile.y in 2..5
                 ) {
                     prisoner["poh_visit_until"] = 0
                     act(guests[3])
@@ -179,12 +183,12 @@ class HousePartyBotsTest : WorldTest() {
     fun `Optional allocations actually staff both portals without overlapping advertisers`() {
         val manager = get<BotManager>()
         settings.setProperty("bots.poh.enabled", "true")
-        settings.setProperty("bots.poh.yanille.count", "54")
-        settings.setProperty("bots.poh.rimmington.count", "54")
+        settings.setProperty("bots.poh.yanille.count", "60")
+        settings.setProperty("bots.poh.rimmington.count", "60")
         SettingsReload.now()
         try {
             var remaining = 700
-            while (manager.bots.count { it.allocation in HousePartyBots.ALLOCATIONS } < 108 && remaining-- > 0) {
+            while (manager.bots.count { it.allocation in HousePartyBots.ALLOCATIONS } < 120 && remaining-- > 0) {
                 tick()
                 Thread.sleep(8)
             }
@@ -194,7 +198,7 @@ class HousePartyBotsTest : WorldTest() {
             }
             for (allocation in HousePartyBots.ALLOCATIONS) {
                 val members = manager.bots.filter { it.allocation == allocation }
-                assertEquals(54, members.size, "Actual allocation $allocation")
+                assertEquals(60, members.size, "Actual allocation $allocation")
                 val rackWeapons = members.mapNotNull { it.player.get<String>("poh_fun_weapon") }
                 assertEquals(2, rackWeapons.size, "Only two guests should be rack fighters.")
                 assertTrue(rackWeapons.contains("wooden_sword") && rackWeapons.any { it.startsWith("boxing_gloves") })
@@ -235,6 +239,7 @@ class HousePartyBotsTest : WorldTest() {
                 for (style in listOf(colours, effects, slogans)) {
                     assertTrue(style.size >= 3 && style.windowed(3).all { it.toSet().size == 3 }, "Each run of three announcements should vary colour, effect and slogan: $style")
                 }
+                assertEquals(6, members.count { it.role == "poh_social" })
                 val guests = members.count { it.role == "poh_guest" && it.player.houseOwner() === host }
                 println("POPULATION $allocation: $guests active guests")
                 assertTrue(guests >= 35, "Most guests should be inside; actual $guests")
@@ -314,7 +319,10 @@ class HousePartyBotsTest : WorldTest() {
         try {
             val host = member("rimmington", "poh_host").also(members::add)
             act(host)
-            repeat(60) { act(host); tick() }
+            repeat(60) {
+                act(host)
+                tick()
+            }
             val guests = (0..100).map { "pray$it" }.filter { it.hashCode().absoluteValue % 6 < 2 }.take(10).map { name ->
                 member("rimmington", "poh_guest", name).also(members::add).also(::act)
             }
@@ -361,7 +369,10 @@ class HousePartyBotsTest : WorldTest() {
         try {
             val host = member("rimmington", "poh_host").also(members::add)
             act(host)
-            repeat(50) { act(host); tick() }
+            repeat(50) {
+                act(host)
+                tick()
+            }
             val guests = (0..200).map { "spec$it" }.filter { it.hashCode().absoluteValue % 6 == 3 }.take(6).map { name ->
                 member("rimmington", "poh_guest", name).also(members::add).also(::act).player
             }
@@ -382,6 +393,7 @@ class HousePartyBotsTest : WorldTest() {
             assertTrue(switched, "A combat visitor must really equip its special weapon.")
             assertTrue(spent, "Native combat must consume special energy.")
             assertTrue(mostOccupiedTiles >= 4, "Ring guests should spread across at least four tiles, got $mostOccupiedTiles.")
+            assertTrue(guests.any { it.get<String>("poh_last_combat") != null }, "Active ring fighters should actually speak during combat.")
             assertTrue(mostFightingTiles >= 3, "Active fighters should occupy more than two tiles, got $mostFightingTiles.")
         } finally {
             members.reversed().forEach(::ownerCleanup)
@@ -397,7 +409,11 @@ class HousePartyBotsTest : WorldTest() {
         try {
             act(host)
             act(guest)
-            repeat(100) { act(host); act(guest); tick() }
+            repeat(100) {
+                act(host)
+                act(guest)
+                tick()
+            }
             assertEquals("combat", guest.player["house_ring", ""])
             val instance = assertNotNull(host.player.instance())
             human.joinInstance(instance)
@@ -423,7 +439,6 @@ class HousePartyBotsTest : WorldTest() {
             ownerCleanup(host)
         }
     }
-
 
     @Test
     fun `Host acknowledges real and bot guests without replying to its own thanks`() {
@@ -462,7 +477,6 @@ class HousePartyBotsTest : WorldTest() {
         }
     }
 
-
     @Test
     fun `Finished and interrupted special attacks restore the main weapon even without an active opponent`() {
         val host = member("rimmington", "poh_host")
@@ -493,7 +507,6 @@ class HousePartyBotsTest : WorldTest() {
             ownerCleanup(host)
         }
     }
-
 
     @Test
     fun `A playful guest obtains and equips real rack gloves and the rack weapons retain melee damage`() {
@@ -530,7 +543,11 @@ class HousePartyBotsTest : WorldTest() {
             act(guest)
             assertEquals("abyssal_whip", player.equipped(EquipSlot.Weapon).id)
             player["poh_fun_weapon"] = "wooden_sword"
-            repeat(150) { act(host); act(guest); tick() }
+            repeat(150) {
+                act(host)
+                act(guest)
+                tick()
+            }
             assertEquals("wooden_sword", player.equipped(EquipSlot.Weapon).id)
             assertEquals("wooden_shield_weapons_rack", player.equipped(EquipSlot.Shield).id)
         } finally {
@@ -583,6 +600,164 @@ class HousePartyBotsTest : WorldTest() {
         }
     }
 
+    @Test
+    fun `Dedicated social visitors take different real benches and answer nearby players and each other`() {
+        val host = member("rimmington", "poh_host")
+        val visitors = (1..6).map { member("rimmington", "poh_social", "bench$it") }
+        val human = createPlayer(Tables.tile("house_locations.rimmington.exit"), "social_human")
+        try {
+            act(host)
+            val base = assertNotNull(host.player.houseBase())
+            val throne = roomZone(base, HousePartyLayout.throne)
+            var seated = emptyList<Bot>()
+            var remaining = 180
+            while (remaining-- > 0 && seated.size < 3) {
+                act(host)
+                visitors.forEach(::act)
+                tick()
+                seated = visitors.filter { it.player.get<GameObject>("house_seat")?.tile?.zone == throne }
+            }
+            assertTrue(seated.size >= 3, "Social visitors should really sit on distinct native throne room benches: ${seated.map { it.player.tile }}")
+            assertEquals(seated.size, seated.map { it.player.tile }.toSet().size)
+            assertTrue(seated.all { it.player.get<GameObject>("house_seat")?.id?.contains("bench") == true })
+            assertTrue(throne.toCuboid().flatMap { GameObjects.at(it) }.any { it.id.contains("bench") }, "Keep at least one actual bench free for players.")
+            val pair = seated.flatMap { a -> seated.filter { it !== a && it.player.tile.distanceTo(a.player.tile) <= 6 }.map { a to it } }.first()
+            val source = pair.first.player
+            host.player.clear("poh_next_bot_reply")
+            visitors.forEach { it.player.clear("poh_next_reply") }
+            BotGameWorld().execute(source, ChatPublic("Anyone going down?", 0))
+            tick(8)
+            assertTrue(visitors.any { it.player !== source && it.player.get<String>("poh_last_reply") != null }, "A nearby bot should answer a real social opening: ${visitors.map { it.player.name to it.player.get<String>("poh_last_reply") }}")
+            val target = pair.second.player
+            val instance = assertNotNull(host.player.instance())
+            human.joinInstance(instance)
+            human.tele(human.arrival(host.player, instance))
+            human.tele(throne.tile.add(3, 3))
+            tick()
+            target.clear("poh_next_reply")
+            val before = ChatHistory.recent(target.accountName).size
+            BotGameWorld().execute(human, ChatPublic("hello ${target.name}", 0))
+            tick(8)
+            assertTrue(ChatHistory.recent(target.accountName).size > before, "A named seated visitor must answer a real player.")
+            // On getting up the visitor should walk rather than stay on the same tile indefinitely.
+            val oldTile = target.tile
+            target["poh_seated_until"] = GameLoop.tick
+            var walked = false
+            repeat(55) {
+                visitors.forEach(::act)
+                tick()
+                walked = walked || (target.get<GameObject>("house_seat") == null && target.tile != oldTile && target["poh_next_stroll", 0] > 0)
+            }
+            assertTrue(walked, "A visitor getting up should actually stroll before sitting again.")
+        } finally {
+            human.leaveHouse()
+            visitors.reversed().forEach(::ownerCleanup)
+            ownerCleanup(host)
+        }
+    }
+
+    @Test
+    fun `Prayer speech is varied and does not thank an absent host`() {
+        val host = member("rimmington", "poh_host")
+        val guest = member("rimmington", "poh_guest", "prayerchat")
+        try {
+            act(host)
+            act(guest)
+            val base = assertNotNull(host.player.houseBase())
+            val chapel = roomZone(base, HousePartyLayout.chapel)
+            host.player.tele(roomZone(base, HousePartyLayout.throne).tile.add(3, 3))
+            guest.player.tele(chapel.tile.add(3, 3))
+            guest.player.inventory.add("dragon_bones", 28)
+            val lines = mutableListOf<String>()
+            repeat(100) {
+                host.player.clear("poh_room_chat_${guest.player.tile.zone.tile.id}")
+                guest.player.clear("poh_next_talk")
+                val line = HousePartyChat.ambient(guest.player, host.player, training = true, seated = false)
+                if (line != null) {
+                    lines.add(line)
+                    BotGameWorld().execute(guest.player, ChatPublic(line, 0))
+                }
+            }
+            assertTrue(lines.size >= 15 && lines.toSet().size >= 12, "Prayer dialogue should be varied: $lines")
+            assertTrue(lines.windowed(3).all { it.toSet().size == 3 }, "Adjacent prayer chatter should not repeat.")
+            assertTrue(lines.none { HousePartyChat.isThanks(it, host.player.name) }, "Never thank a host in another room.")
+        } finally {
+            ownerCleanup(guest)
+            ownerCleanup(host)
+        }
+    }
+
+    @Test
+    fun `Trapdoor visitors queue at distinct center tiles using ordinary movement`() {
+        val host = member("rimmington", "poh_host")
+        val guests = (0..200).map { "trapstand$it" }.filter { it.hashCode().absoluteValue % 6 == 5 }.take(4).map { member("rimmington", "poh_guest", it) }
+        try {
+            act(host)
+            host.player["poh_next_drop"] = GameLoop.tick + 500
+            val base = assertNotNull(host.player.houseBase())
+            val center = roomZone(base, HousePartyLayout.throne).tile.add(3, 3)
+            val tiles = setOf(center, center.addX(1), center.addY(1), center.add(1, 1))
+            repeat(100) {
+                act(host)
+                guests.forEach(::act)
+                tick()
+            }
+            assertEquals(4, guests.map { it.player.tile }.toSet().size)
+            assertTrue(guests.all { it.player.tile in tiles }, "All four waiting visitors should actually walk to the four trapdoor tiles: ${guests.map { it.player.tile }}")
+        } finally {
+            guests.reversed().forEach(::ownerCleanup)
+            ownerCleanup(host)
+        }
+    }
+
+    @Test
+    fun `Two imprisoned bots continue native escape attempts even while attacked from outside`() {
+        val host = member("rimmington", "poh_host")
+        val visitors = (0..200).map { "escape$it" }.filter { it.hashCode().absoluteValue % 6 == 5 }.take(2).map { member("rimmington", "poh_guest", it) }
+        val human = createPlayer(Tables.tile("house_locations.rimmington.exit"), "cage_attacker")
+        try {
+            act(host)
+            visitors.forEach(::act)
+            val base = assertNotNull(host.player.houseBase())
+            val zone = roomZone(base, HousePartyLayout.oubliette)
+            val center = zone.tile.add(3, 3)
+            val door = zone.toCuboid().flatMap { GameObjects.at(it) }.single { it.id.endsWith("_cage_door_closed") }
+            val across = content.entity.obj.door.Door.tile(door, 1)
+            val outside = if (door.tile.distanceTo(center) > across.distanceTo(center)) door.tile else across
+            val instance = assertNotNull(host.player.instance())
+            human.joinInstance(instance)
+            human.tele(human.arrival(host.player, instance))
+            human.tele(outside)
+            human["house_dungeon_pvp"] = true
+            human["in_pvp"] = true
+            human.options.set(1, "Attack")
+            human.levels.set(Skill.Constitution, 990)
+            visitors.forEachIndexed { index, bot ->
+                val player = bot.player
+                player.tele(center.addX(index))
+                player["poh_trap_visit"] = true
+                player["house_dungeon_pvp"] = true
+                player["in_pvp"] = true
+                player.options.set(1, "Attack")
+                player.levels.set(Skill.Strength, 99)
+                player.levels.set(Skill.Thieving, 99)
+                player.levels.set(Skill.Constitution, 990)
+                player.mode = CombatMovement(player, human)
+            }
+            assertTrue(content.entity.combat.Target.attackable(human, visitors[0].player, message = false), "An outside attacker retains native PvP permission.")
+            val escaped = mutableSetOf<Bot>()
+            repeat(180) {
+                visitors.filter { it !in escaped }.forEach(::act)
+                tick()
+                visitors.filterTo(escaped) { bot -> bot.player.tile.zone == zone && (bot.player.tile.x - zone.tile.x !in 2..5 || bot.player.tile.y - zone.tile.y !in 2..5) }
+            }
+            assertEquals(2, escaped.size, "Both prisoners must independently escape through the same normal door, not chase through the bars.")
+        } finally {
+            human.leaveHouse()
+            visitors.reversed().forEach(::ownerCleanup)
+            ownerCleanup(host)
+        }
+    }
 
     private fun ownerCleanup(bot: Bot) {
         bot.player.leaveHouse()

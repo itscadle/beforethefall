@@ -90,6 +90,12 @@ max = 3
 
 [.poh_guest]
 activity = "poh_hosting"
+min = 50
+max = 50
+
+[.poh_social]
+activity = "poh_hosting"
+max = 6
 
 [bot_builds]
 # Unique id of the build row.

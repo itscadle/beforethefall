@@ -21,7 +21,7 @@ class HousePartyBots : Script {
         worldTimerTick(TIMER) {
             val manager = get<BotManager>()
             for (id in ALLOCATIONS) {
-                val desired = BotSpawns.getOrNull(id)?.count?.coerceIn(0, 54) ?: 0
+                val desired = BotSpawns.getOrNull(id)?.count?.coerceIn(0, 60) ?: 0
                 val members = manager.bots.filter { it.allocation == id }
                 val pending = BotCommands.requested(id)
                 if (desired == 0 || members.size + pending > desired) {
@@ -32,7 +32,9 @@ class HousePartyBots : Script {
                 }
                 // Retire guests first, then advertisers and the host last.
                 members.sortedBy {
-                    if (it.role == "poh_host") {
+                    if (it.role == "poh_social") {
+                        -1
+                    } else if (it.role == "poh_host") {
                         2
                     } else if (it.role == "poh_advertiser") {
                         1

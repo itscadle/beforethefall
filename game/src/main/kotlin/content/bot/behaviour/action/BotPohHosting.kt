@@ -11,6 +11,7 @@ import content.bot.bot
 import content.bot.isBot
 import content.entity.combat.Target
 import content.entity.combat.attackers
+import content.entity.player.combat.special.specialAttack
 import content.quest.instance
 import content.quest.joinInstance
 import content.skill.construction.House.Companion.arrival
@@ -25,6 +26,7 @@ import content.skill.construction.HouseFurniture.Companion.altarBonus
 import content.skill.construction.HouseGrid
 import content.skill.construction.HouseGrid.roomZone
 import content.skill.construction.HousePartyBots
+import content.skill.construction.HousePartyChat
 import content.skill.construction.HousePartyLayout
 import content.skill.construction.HouseThroneRoom.Companion.activateChallenge
 import world.gregs.voidps.engine.GameLoop
@@ -34,13 +36,12 @@ import world.gregs.voidps.engine.data.definition.Areas
 import world.gregs.voidps.engine.data.definition.InterfaceDefinitions
 import world.gregs.voidps.engine.data.definition.ItemDefinitions
 import world.gregs.voidps.engine.data.definition.Tables
-import content.entity.player.combat.special.specialAttack
 import world.gregs.voidps.engine.entity.character.mode.EmptyMode
 import world.gregs.voidps.engine.entity.character.mode.combat.CombatMovement
-import world.gregs.voidps.engine.entity.character.player.equip.equipped
 import world.gregs.voidps.engine.entity.character.move.tele
 import world.gregs.voidps.engine.entity.character.player.Player
 import world.gregs.voidps.engine.entity.character.player.Players
+import world.gregs.voidps.engine.entity.character.player.equip.equipped
 import world.gregs.voidps.engine.entity.character.player.name
 import world.gregs.voidps.engine.entity.character.player.skill.Skill
 import world.gregs.voidps.engine.entity.character.player.skill.level.Level
@@ -76,9 +77,11 @@ data object BotPohHosting : BotAction {
             prepare(bot, peers)
         }
         val host = peers.firstOrNull { it.role == "poh_host" }?.player
+        if (host != null && bot.role in setOf("poh_guest", "poh_social") && escapeCage(player, host, world)) return BehaviourState.Running
         when (bot.role) {
             "poh_host" -> host(player, location, world)
             "poh_advertiser" -> advertise(player, peers.filter { it.role == "poh_advertiser" }.map { it.player }, host, location, world)
+            "poh_social" -> if (host != null) visit(player, host, location, world, benchOnly = true)
             "poh_guest" -> if (host != null) {
                 if (pursueAcrossRing(player, host, world)) return BehaviourState.Running
                 retaliate(player, host, world)
@@ -94,6 +97,7 @@ data object BotPohHosting : BotAction {
         val seed = player.accountName.hashCode().absoluteValue
         val host = bot.role == "poh_host"
         val guest = bot.role == "poh_guest"
+        val benchOnly = bot.role == "poh_social"
         val combat = if (host) {
             99
         } else if (guest) {
@@ -124,7 +128,7 @@ data object BotPohHosting : BotAction {
         val outfit = when {
             host -> HOST_OUTFIT
             advertiser -> SOCIAL_OUTFITS[(slot + if (bot.allocation == "poh_hosting_yanille") 0 else 3) % SOCIAL_OUTFITS.size]
-            seed % 6 >= 3 -> COMBAT_OUTFITS[(seed / 6) % COMBAT_OUTFITS.size]
+            !benchOnly && seed % 6 >= 3 -> COMBAT_OUTFITS[(seed / 6) % COMBAT_OUTFITS.size]
             else -> SOCIAL_OUTFITS[(seed / 6) % SOCIAL_OUTFITS.size]
         }
         player.equipment.transaction {
@@ -283,7 +287,6 @@ data object BotPohHosting : BotAction {
         return choice
     }
 
-
     internal fun advertisingPortal(location: String): GameObject? {
         val exit = Tables.tile("house_locations.$location.exit")
         return (-5..5).asSequence().flatMap { x -> (-5..5).asSequence().map { y -> exit.add(x, y) } }
@@ -309,11 +312,11 @@ data object BotPohHosting : BotAction {
         return selected
     }
 
-    private fun visit(player: Player, host: Player, location: String, world: BotWorld) {
+    private fun visit(player: Player, host: Player, location: String, world: BotWorld, benchOnly: Boolean = false) {
         val tick = GameLoop.tick
         val seed = player.accountName.hashCode().absoluteValue
-        val task = seed % 6 // Prayer, social, upstairs and downstairs combat, and trapdoor guests.
-        val social = task == 2 && seed / 6 % 3 == 0
+        val task = if (benchOnly) 2 else seed % 6 // Prayer, social, upstairs and downstairs combat, and trapdoor guests.
+        val social = benchOnly || (task == 2 && seed / 6 % 3 == 0)
         val exit = Tables.tile("house_locations.$location.exit")
         if (player.houseOwner() !== host) {
             if (player.houseOwner() != null) player.leaveHouse()
@@ -330,6 +333,12 @@ data object BotPohHosting : BotAction {
             player.clear("poh_rack_dialogue")
             player.clear("poh_ring_pursuit")
             player.clear("poh_bomber_armed")
+            player.clear("poh_chat_opponent")
+            player.clear("poh_question_until")
+            player.clear("poh_trap_stand")
+            player.clear("poh_cage_next_attempt")
+            player.clear("poh_seat_target")
+            player.clear("poh_seat_reserve_until")
             player.clear("poh_ring_spread_tile")
             player.clear("poh_ring_next_spread")
             player["poh_ring_positioned"] = false
@@ -337,7 +346,7 @@ data object BotPohHosting : BotAction {
             player["instance_logout"] = true
             player.joinInstance(instance)
             player.tele(player.arrival(host, instance))
-            player["poh_visit_until"] = tick + 180 + random.nextInt(180)
+            player["poh_visit_until"] = tick + if (benchOnly) 650 + random.nextInt(450) else 180 + random.nextInt(180)
             return
         }
         val rackDialogue = player.get<String>("poh_rack_dialogue")
@@ -352,7 +361,8 @@ data object BotPohHosting : BotAction {
             return
         }
         val base = player.houseBase() ?: return
-        val trapped = task == 5 && player["poh_trap_visit", false] &&
+        val trapped = task == 5 &&
+            player["poh_trap_visit", false] &&
             player.tile.zone == roomZone(base, HousePartyLayout.oubliette) &&
             player.tile.x - player.tile.zone.tile.x in 2..5 &&
             player.tile.y - player.tile.zone.tile.y in 2..5
@@ -363,10 +373,10 @@ data object BotPohHosting : BotAction {
             player["poh_return"] = tick + 8 + random.nextInt(18)
             return
         }
-        maybeTalk(player, base, social, task, world)
+        maybeTalk(player, host, base, social, task, world)
         if (player.mode !is EmptyMode || player.steps.isNotEmpty()) return
         if (social) {
-            socialize(player, host, base, world)
+            socialize(player, host, base, world, benchOnly)
             return
         }
         if (task < 3) {
@@ -389,23 +399,24 @@ data object BotPohHosting : BotAction {
         }
         if (task == 5) {
             if (player.tile.level == base.level) {
-                val cage = objects(base, HousePartyLayout.oubliette).filter { it.id.endsWith("_cage_door_closed") }
-                if (player.tile.zone == roomZone(base, HousePartyLayout.oubliette) &&
-                    player["poh_trap_visit", false] &&
-                    player.tile.x - player.tile.zone.tile.x in 2..5 &&
-                    player.tile.y - player.tile.zone.tile.y in 2..5
-                ) {
-                    val door = cage.minByOrNull { it.tile.distanceTo(player.tile) }
-                    if (door != null) {
-                        interact(player, door, if (player.accountName.hashCode().absoluteValue / 6 % 2 == 0) "Force" else "Pick-lock", world)
-                        return
-                    }
-                }
                 player["poh_trap_visit"] = false
+                player.clear("poh_trap_stand")
             } else {
                 player["poh_trap_visit"] = true
-                val middle = roomZone(base, HousePartyLayout.throne).tile.add(3, 3)
-                if (player.tile != middle) player.walkTo(middle)
+                val throne = roomZone(base, HousePartyLayout.throne)
+                val middle = throne.tile.add(3, 3)
+                val center = listOf(middle, middle.addX(1), middle.addY(1), middle.add(1, 1))
+                val others = Players.filter { it !== player && it.houseOwner() === host && it.tile.level == middle.level }
+                val target = player.get<Tile>("poh_trap_stand")
+                val available = center.filter { stand -> others.none { it.tile == stand || (it["poh_trap_visit", false] && it.get<Tile>("poh_trap_stand") == stand) } }
+                val stand = target?.takeIf { it in available } ?: available.minByOrNull { it.distanceTo(player.tile) }
+                if (stand == null) {
+                    player.clear("poh_trap_stand")
+                    wanderSocial(player, throne)
+                } else {
+                    player["poh_trap_stand"] = stand
+                    if (player.tile != stand) player.walkTo(stand)
+                }
                 return
             }
         }
@@ -476,16 +487,20 @@ data object BotPohHosting : BotAction {
         val attack = player.options.indexOf("Attack")
         if (attack == -1) return
         val target = fighters.filter { candidate ->
-            ((candidate.isBot && candidate.bot.role == "poh_guest") ||
-                (!candidate.isBot && seed / 6 % 5 == 0 && fighters.count { it.isBot && (it.mode as? CombatMovement)?.target === candidate } < 2)) &&
+            (
+                (candidate.isBot && candidate.bot.role == "poh_guest") ||
+                    (!candidate.isBot && seed / 6 % 5 == 0 && fighters.count { it.isBot && (it.mode as? CombatMovement)?.target === candidate } < 2)
+                ) &&
                 Target.attackable(player, candidate, message = false)
-        }.minWithOrNull(compareBy(
-            { (it.mode as? CombatMovement)?.target !== player },
-            { fighters.count { other -> (other.mode as? CombatMovement)?.target === it } },
-            { it.mode is CombatMovement },
-            { it.tile == player.tile },
-            { it.tile.distanceTo(player.tile) },
-        )) ?: return
+        }.minWithOrNull(
+            compareBy(
+                { (it.mode as? CombatMovement)?.target !== player },
+                { fighters.count { other -> (other.mode as? CombatMovement)?.target === it } },
+                { it.mode is CombatMovement },
+                { it.tile == player.tile },
+                { it.tile.distanceTo(player.tile) },
+            ),
+        ) ?: return
         world.execute(player, InteractPlayer(target.index, attack))
     }
 
@@ -496,17 +511,20 @@ data object BotPohHosting : BotAction {
         val overlapping = fighters.any { it.tile == player.tile }
         if (player["poh_ring_positioned", false] && !overlapping) return false
         val stands = zone.toCuboid().filter { tile ->
-            isFloorFree(tile) && GameObjects.at(tile).any {
-                it.shape == ObjectShape.GROUND_DECOR && (it.id.startsWith("combat_ring") || it.id.startsWith("combat_mat"))
-            }
+            isFloorFree(tile) &&
+                GameObjects.at(tile).any {
+                    it.shape == ObjectShape.GROUND_DECOR && (it.id.startsWith("combat_ring") || it.id.startsWith("combat_mat"))
+                }
         }.sortedBy { it.id }
         if (stands.isEmpty()) return false
         val offset = (seed / 6) % stands.size
         val ordered = stands.drop(offset) + stands.take(offset)
-        val stand = ordered.minWithOrNull(compareBy(
-            { tile -> fighters.count { it.tile == tile || it.get<Tile>("poh_ring_spread_tile") == tile } },
-            { tile -> fighters.count { it.tile.distanceTo(tile) <= 1 } },
-        )) ?: return false
+        val stand = ordered.minWithOrNull(
+            compareBy(
+                { tile -> fighters.count { it.tile == tile || it.get<Tile>("poh_ring_spread_tile") == tile } },
+                { tile -> fighters.count { it.tile.distanceTo(tile) <= 1 } },
+            ),
+        ) ?: return false
         player["poh_ring_positioned"] = true
         player["poh_ring_spread_tile"] = stand
         player["poh_ring_next_spread"] = tick + 20
@@ -514,7 +532,6 @@ data object BotPohHosting : BotAction {
         player.walkTo(stand)
         return true
     }
-
 
     private fun maybeSpecial(bot: Bot, world: BotWorld, frame: BehaviourFrame) {
         val player = bot.player
@@ -560,6 +577,29 @@ data object BotPohHosting : BotAction {
         }
     }
 
+    /** An imprisoned guest keeps trying the real one-person door even when attacked from outside. */
+    private fun escapeCage(player: Player, host: Player, world: BotWorld): Boolean {
+        if (player.houseOwner() !== host) return false
+        val base = player.houseBase() ?: return false
+        val zone = roomZone(base, HousePartyLayout.oubliette)
+        if (player.tile.zone != zone || player.tile.x - zone.tile.x !in 2..5 || player.tile.y - zone.tile.y !in 2..5) return false
+        player.clear("poh_trap_stand")
+        // Cancel the prisoner's own attack/chase, not the opponent or the normal PvP permission.
+        if (player.mode is CombatMovement) {
+            player.mode = EmptyMode
+            player.steps.clear()
+        }
+        val tick = GameLoop.tick
+        if (player.mode !is EmptyMode || player.steps.isNotEmpty() || tick < player["poh_cage_next_attempt", 0] || tick < host["poh_cage_next_attempt", 0]) return true
+        val door = objects(base, HousePartyLayout.oubliette).filter { it.id.endsWith("_cage_door_closed") }.minByOrNull { it.tile.distanceTo(player.tile) } ?: return true
+        // The ordinary door briefly opens for one player; others wait and retry as soon as it closes.
+        player["poh_cage_next_attempt"] = tick + 5
+        host["poh_cage_next_attempt"] = tick + 4
+        val option = if (player.accountName.hashCode().absoluteValue / 6 % 2 == 0) "Force" else "Pick-lock"
+        interact(player, door, option, world)
+        return true
+    }
+
     private fun pvpArea(player: Player) = player["house_ring", ""] == "combat" || player["house_dungeon_pvp", false]
 
     private fun retaliate(player: Player, host: Player, world: BotWorld) {
@@ -580,8 +620,13 @@ data object BotPohHosting : BotAction {
     private fun pursueAcrossRing(player: Player, host: Player, world: BotWorld): Boolean {
         val pending = player.get<String>("poh_ring_pursuit")
         val target = if (pending != null) Players.findByAccount(pending) else (player.mode as? CombatMovement)?.target as? Player
-        if (target == null || target.dead || player.houseOwner() !== host || target.houseOwner() !== host ||
-            !player["house_dungeon_pvp", false] || !target["house_dungeon_pvp", false] || player.tile.zone != target.tile.zone
+        if (target == null ||
+            target.dead ||
+            player.houseOwner() !== host ||
+            target.houseOwner() !== host ||
+            !player["house_dungeon_pvp", false] ||
+            !target["house_dungeon_pvp", false] ||
+            player.tile.zone != target.tile.zone
         ) {
             player.clear("poh_ring_pursuit")
             return false
@@ -629,16 +674,20 @@ data object BotPohHosting : BotAction {
         return true
     }
 
-
     private fun hallFight(player: Player, host: Player, base: world.gregs.voidps.type.Zone, world: BotWorld) {
         if (!player["house_dungeon_pvp", false]) return
         if (player["house_ring", ""] == "combat" && crossRing(player, true, world)) return
         val attack = player.options.indexOf("Attack")
         if (attack < 0) return
         val target = Players.filter {
-            it !== player && !it.dead && it.houseOwner() === host && it.tile.level == player.tile.level &&
-                it["house_dungeon_pvp", false] && it["house_ring", ""] != "combat" &&
-                it.tile.distanceTo(player.tile) <= 7 && Target.attackable(player, it, message = false)
+            it !== player &&
+                !it.dead &&
+                it.houseOwner() === host &&
+                it.tile.level == player.tile.level &&
+                it["house_dungeon_pvp", false] &&
+                it["house_ring", ""] != "combat" &&
+                it.tile.distanceTo(player.tile) <= 7 &&
+                Target.attackable(player, it, message = false)
         }.filter { candidate ->
             candidate.isBot || Players.count { it.isBot && (it.mode as? CombatMovement)?.target === candidate } < 2
         }.minWithOrNull(compareBy({ it.isBot }, { it.tile.distanceTo(player.tile) }))
@@ -659,13 +708,13 @@ data object BotPohHosting : BotAction {
         if (player.tile != stand) player.walkTo(stand)
     }
 
-    private fun socialize(player: Player, host: Player, base: world.gregs.voidps.type.Zone, world: BotWorld) {
+    private fun socialize(player: Player, host: Player, base: world.gregs.voidps.type.Zone, world: BotWorld, benchOnly: Boolean) {
         val tick = GameLoop.tick
         val seed = player.accountName.hashCode().absoluteValue / 6
         val seat = player.get<GameObject>("house_seat")
         if (seat != null) {
             if (tick >= player["poh_seated_until", 0]) {
-                player["poh_seat_after"] = tick + 120 + random.nextInt(100)
+                player["poh_seat_after"] = tick + 45 + random.nextInt(75)
                 player.get<Tile>("house_seat_from")?.let { player.walkTo(it) }
                 if (seat.id.endsWith("_throne")) host["poh_throne_available_after"] = tick + 70
             }
@@ -674,48 +723,72 @@ data object BotPohHosting : BotAction {
         val throne = roomZone(base, HousePartyLayout.throne)
         val middle = throne.tile.add(3, 3)
         val trapGuest = Players.any {
-            it !== player && it.houseOwner() === host && it.tile.level == middle.level &&
-                it.tile.x - middle.x in 0..1 && it.tile.y - middle.y in 0..1
+            it !== player &&
+                it.houseOwner() === host &&
+                it.tile.level == middle.level &&
+                it.tile.x - middle.x in 0..1 &&
+                it.tile.y - middle.y in 0..1
         }
-        if (seed % 2 == 0 && trapGuest && host["house_pvp_mode", false] && tick >= host["poh_next_drop", 0]) {
+        if (!benchOnly && seed % 2 == 0 && trapGuest && host["house_pvp_mode", false] && tick >= host["poh_next_drop", 0]) {
             objects(base, HousePartyLayout.throne).firstOrNull { it.id == "mahogany_lever" }?.let {
                 interact(player, it, "Pull", world)
                 host["poh_next_drop"] = tick + 45 + random.nextInt(30)
                 return
             }
         }
-        if (tick < player["poh_seat_after", 0]) return
+        if (tick < player["poh_seat_after", 0]) {
+            wanderSocial(player, throne)
+            return
+        }
         val chairs = objects(base, HousePartyLayout.throne).filter { it.id.endsWith("_throne") }
         val occupied = Players.count {
             it.houseOwner() === host && it.get<GameObject>("house_seat")?.id?.endsWith("_throne") == true
         }
-        val canThrone = tick >= host["poh_throne_available_after", 0] && (occupied == 0 || (occupied == 1 && seed % 5 == 0))
-        val seats = if (canThrone && chairs.isNotEmpty() && seed % 2 == 0) chairs else
-            (objects(base, HousePartyLayout.throne) + objects(base, HouseGrid.roomPosition(5, 2, HouseGrid.GROUND_LEVEL))).filter { it.id.contains("bench") }
-        val target = seats.minByOrNull { it.tile.distanceTo(player.tile) } ?: return
+        val canThrone = !benchOnly && tick >= host["poh_throne_available_after", 0] && (occupied == 0 || (occupied == 1 && seed % 5 == 0))
+        val reserved = Players.filter { it !== player && it.houseOwner() === host && tick < it["poh_seat_reserve_until", 0] }.mapNotNull { it.get<Tile>("poh_seat_target") }.toSet()
+        val benches = objects(base, HousePartyLayout.throne).filter { it.id.contains("bench") && it.tile !in reserved }
+        val dining = objects(base, HouseGrid.roomPosition(5, 2, HouseGrid.GROUND_LEVEL)).filter { it.id.contains("bench") && it.tile !in reserved }
+        // Never reserve the final free throne-room bench for a bot. Additional visitors use the dining room or stroll.
+        val seats = when {
+            canThrone && chairs.isNotEmpty() && seed % 2 == 0 -> chairs.filter { it.tile !in reserved }
+            benches.size > 1 -> benches
+            dining.size > 1 -> dining
+            else -> emptyList()
+        }
+        val target = seats.minByOrNull { it.tile.distanceTo(player.tile) }
+        if (target == null) {
+            wanderSocial(player, throne)
+            return
+        }
+        player["poh_seat_target"] = target.tile
+        player["poh_seat_reserve_until"] = tick + 25
         player["poh_seated_until"] = tick + 100 + random.nextInt(100)
         if (target.id.endsWith("_throne")) host["poh_throne_available_after"] = tick + 75
         interact(player, target, "Sit-on", world)
     }
 
-    private fun maybeTalk(player: Player, base: world.gregs.voidps.type.Zone, social: Boolean, task: Int, world: BotWorld) {
+    private fun wanderSocial(player: Player, throne: world.gregs.voidps.type.Zone) {
         val tick = GameLoop.tick
-        if (player.accountName.hashCode().absoluteValue / 6 % 4 != 0 || tick < player["poh_next_talk", 0]) return
-        val lines = when {
-            player.mode is CombatMovement && pvpArea(player) -> listOf("nice hit", "gl", "close one")
-            social && player.get<GameObject>("house_seat") != null -> listOf("nice house", "anyone going downstairs?", "ty for hosting")
-            task < 3 && player.tile.zone == roomZone(base, HousePartyLayout.chapel) -> listOf("ty for hosting", "g altar ftw", "few more bones")
-            else -> return
+        if (tick < player["poh_next_stroll", 0]) return
+        val candidates = throne.toCuboid().filter { tile ->
+            isFloorFree(tile) && tile.distanceTo(throne.tile.add(3, 3)) >= 3 && tile.distanceTo(player.tile) in 2..12 && Players.none { it.tile == tile }
         }
-        world.execute(player, ChatPublic(lines.random(random), 0))
-        player["poh_next_talk"] = tick + 100 + random.nextInt(180)
+        val destination = candidates.randomOrNull(random) ?: return
+        player["poh_next_stroll"] = tick + 12 + random.nextInt(30)
+        player.walkTo(destination)
     }
 
-    private fun prayerStands(altar: GameObject): List<Tile> =
-        altar.tile.zone.toCuboid().filter { tile ->
-            val edge = altar.nearestTo(tile)
-            isFloorFree(tile) && (kotlin.math.abs(edge.x - tile.x) + kotlin.math.abs(edge.y - tile.y) == 1)
-        }.sortedBy { it.id }
+    private fun maybeTalk(player: Player, host: Player, base: world.gregs.voidps.type.Zone, social: Boolean, task: Int, world: BotWorld) {
+        val training = task < 3 && !social && player.tile.zone == roomZone(base, HousePartyLayout.chapel)
+        val seated = social && (player.get<GameObject>("house_seat") != null || player.tile.zone == roomZone(base, HousePartyLayout.throne))
+        val line = HousePartyChat.ambient(player, host, training, seated) ?: return
+        world.execute(player, ChatPublic(line.trim(), 0))
+    }
+
+    private fun prayerStands(altar: GameObject): List<Tile> = altar.tile.zone.toCuboid().filter { tile ->
+        val edge = altar.nearestTo(tile)
+        isFloorFree(tile) && (kotlin.math.abs(edge.x - tile.x) + kotlin.math.abs(edge.y - tile.y) == 1)
+    }.sortedBy { it.id }
 
     private fun objects(base: world.gregs.voidps.type.Zone, position: Int): List<GameObject> = roomZone(base, position).toCuboid().flatMap { GameObjects.at(it) }
 
