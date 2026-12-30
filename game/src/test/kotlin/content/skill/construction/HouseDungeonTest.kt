@@ -387,17 +387,49 @@ class HouseDungeonTest : WorldTest() {
         assertNotNull(GameObjects.findOrNull(closed.tile, closed.id))
     }
 
-    @Test
-    fun `The owner can still manually open and close their own cage`() {
-        val owner = createOwner("oubliette", "oubliette_prison" to "steel_cage")
+    @ParameterizedTest
+    @CsvSource("oak_cage", "oak_and_steel_cage", "steel_cage", "spiked_cage", "bone_cage")
+    fun `Owner opens cage and walks through without unlocking in either direction`(cage: String) {
+        val owner = createOwner("oubliette", "oubliette_prison" to cage)
         owner.enterPortal()
+        val closed = owner.objects(below, "${cage}_door_closed").single()
+        val center = owner.zone(below).tile.add(3, 3)
+        val across = Door.tile(closed, 1)
+        val (inside, outside) = if (closed.tile.distanceTo(center) <= across.distanceTo(center)) {
+            closed.tile to across
+        } else {
+            across to closed.tile
+        }
+        owner.tele(inside)
+        val waiting = guest(owner, inside)
+        tick()
+        owner.objectOption(closed, "Open")
+        tickIf(12) { GameObjects.contains(closed) }
+        assertNull(GameObjects.getShape(closed.tile, closed.shape))
+        waiting.walkTo(outside)
+        tick(8)
+        assertEquals(outside, owner.tile)
+        assertNotEquals(outside, waiting.tile)
+        assertTrue(GameObjects.contains(closed))
+        assertTrue(owner.objects(below, "${cage}_door_opened").isEmpty())
+
+        owner.objectOption(closed, "Open")
+        tick(8)
+        assertEquals(inside, owner.tile)
+        assertTrue(GameObjects.contains(closed))
+    }
+
+    @Test
+    fun `Building mode owner can still manually open and close their own cage`() {
+        val owner = createOwner("oubliette", "oubliette_prison" to "steel_cage")
+        owner.enterPortal(2)
         val closed = owner.objects(below, "steel_cage_door_closed").single()
         owner.tele(closed.tile)
         tick()
         owner.objectOption(closed, "Open")
         tick(8)
         val opened = owner.objects(below, "steel_cage_door_opened").single()
-        assertNull(GameObjects.getShape(closed.tile, closed.shape))
+        assertTrue(GameObjects.getShape(closed.tile, closed.shape)?.id?.startsWith("oubliette_prison_space") == true)
         owner.objectOption(opened, "Close")
         tick(8)
         assertNotNull(GameObjects.findOrNull(closed.tile, closed.id))

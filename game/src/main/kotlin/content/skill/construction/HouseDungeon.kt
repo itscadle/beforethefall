@@ -60,7 +60,11 @@ class HouseDungeon : Script {
                 message("The door is locked.")
                 return@objectOperate
             }
-            openHouseDoor(target)
+            if (target.id.contains("_cage_door") && !get("house_build_mode", false)) {
+                enterCage(target)
+            } else {
+                openHouseDoor(target)
+            }
         }
 
         objectOperate("Close", doors.replace("_closed", "_opened")) { (target) ->
@@ -146,17 +150,22 @@ class HouseDungeon : Script {
         if (door.id.contains("_cage_door")) {
             // A successful guest escape walks them through and closes the cage behind them.
             // Historical house-party footage: https://www.youtube.com/watch?v=a5VVMYx9hn0&t=125s
-            // Keep the closed collision for other players, as with native one-person doors.
-            enterDoor(door) {
-                // Swinging the door reveals the original building hotspot on its tile.
-                // Hide only the hotspot, without touching the closed cage's collision.
-                val hotspot = GameObjects.getShape(door.tile, door.shape)
-                if (!get("house_build_mode", false) && hotspot?.id?.startsWith("oubliette_prison_space") == true) {
-                    hotspot.remove(collision = false)
-                }
-            }
+            enterCage(door)
         } else {
             openHouseDoor(door)
+        }
+    }
+
+    /** The owner and a guest who unlocks the cage walk through individually. */
+    private suspend fun Player.enterCage(door: GameObject) {
+        // Keep the closed collision for other players, as with native one-person doors.
+        enterDoor(door) {
+            // Swinging the door reveals the original building hotspot on its tile.
+            // Hide only the hotspot, without touching the closed cage's collision.
+            val hotspot = GameObjects.getShape(door.tile, door.shape)
+            if (hotspot?.id?.startsWith("oubliette_prison_space") == true) {
+                hotspot.remove(collision = false)
+            }
         }
     }
 
