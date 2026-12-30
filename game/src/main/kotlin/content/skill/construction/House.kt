@@ -275,7 +275,10 @@ class House : Script {
          * Marks the player as inside [owner]'s house [instance], returning the tile to arrive at
          */
         fun Player.arrival(owner: Player, instance: Region): Tile {
-            setInstanceLogout(Tables.tile("house_locations.${owner["house_location", ""]}.exit"))
+            val exit = Tables.tile("house_locations.${owner["house_location", ""]}.exit")
+            setInstanceLogout(exit)
+            // The allocated house does not survive a restart. Save its public portal instead.
+            saveTile = exit
             set("house_owner", owner.accountName)
             if (owner != this) {
                 // Guests must never retain the construction-mode varbit from their own house.
@@ -309,6 +312,7 @@ class House : Script {
                 releaseCages()
             }
             val owner: String = remove("house_owner") ?: return
+            saveTile = null
             clear("house_deaths")
             setBuildMode(false)
             // https://runescape.wiki/w/Portal_chamber?oldid=3562999

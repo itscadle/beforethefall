@@ -479,7 +479,7 @@ data class PlayerSave(
 internal fun Player.copy() = PlayerSave(
     name = accountName,
     password = passwordHash,
-    tile = tile,
+    tile = saveTile ?: tile,
     experience = experience.experience.copyOf(),
     blocked = experience.blocked.toList(),
     levels = levels.levels.copyOf(),

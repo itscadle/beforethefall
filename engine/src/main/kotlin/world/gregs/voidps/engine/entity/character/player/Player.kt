@@ -91,6 +91,9 @@ class Player(
     override lateinit var collision: CollisionStrategy
 //    val area: AreaQueue = AreaQueue(this)
 
+    /** Optional world tile to save instead of the current temporary location. */
+    var saveTile: Tile? = null
+
     val networked: Boolean
         get() = client != null && viewport != null
 

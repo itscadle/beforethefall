@@ -27,6 +27,7 @@ import interfaceOption
 import itemOption
 import npcOption
 import objectOption
+import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
 import org.rsmod.game.pathfinder.flag.CollisionFlag
 import skipDialogues
@@ -34,6 +35,8 @@ import walk
 import world.gregs.voidps.engine.client.ui.dialogue
 import world.gregs.voidps.engine.client.ui.hasOpen
 import world.gregs.voidps.engine.client.ui.open
+import world.gregs.voidps.engine.data.SaveQueue
+import world.gregs.voidps.engine.data.Storage
 import world.gregs.voidps.engine.data.config.VariableDefinition.Companion.persist
 import world.gregs.voidps.engine.data.definition.Tables
 import world.gregs.voidps.engine.data.definition.VariableDefinitions
@@ -935,6 +938,42 @@ class HouseTest : WorldTest() {
 
         assertEquals(exit, owner.tile)
         assertEquals(exit, guest.tile)
+    }
+
+    @Test
+    fun `House owner and guest saves return to the visited house portal`() = runBlocking {
+        val owner = createOwner()
+        owner.enterPortal(1)
+        val guest = createPlayer(exit, "guest")
+        guest["house_location"] = "taverley"
+        guest.visit(owner)
+        val ownerTile = owner.tile
+        val guestTile = guest.tile
+        val queue = get<SaveQueue>()
+        val storage = get<Storage>()
+
+        queue.save(owner)
+        queue.save(guest)
+        queue.run()
+        queue.awaitInFlight()
+
+        assertEquals(exit, storage.load(owner.accountName)?.toPlayer()?.tile)
+        assertEquals(exit, storage.load(guest.accountName)?.toPlayer()?.tile)
+        assertEquals(ownerTile, owner.tile)
+        assertEquals(guestTile, guest.tile)
+
+        // A direct shutdown save must also never preserve allocated house coordinates.
+        queue.direct().join()
+        assertEquals(exit, storage.load(owner.accountName)?.tile)
+        assertEquals(exit, storage.load(guest.accountName)?.tile)
+
+        guest.tele(3222, 3218, 0)
+        owner.leaveHouse()
+        queue.direct().join()
+        assertEquals(Tile(3222, 3218), storage.load(guest.accountName)?.tile)
+        assertEquals(exit, storage.load(owner.accountName)?.tile)
+        assertNull(guest.saveTile)
+        assertNull(owner.saveTile)
     }
 
     @Test

@@ -4,9 +4,22 @@ import org.junit.jupiter.api.Test
 import world.gregs.voidps.engine.data.exchange.ExchangeOffer
 import world.gregs.voidps.engine.entity.character.player.Player
 import world.gregs.voidps.engine.entity.character.player.chat.clan.ClanRank
+import world.gregs.voidps.type.Tile
 import kotlin.test.assertEquals
 
 internal class PlayerSaveTest {
+
+    @Test
+    fun `Snapshot uses a temporary activity return tile without moving the player`() {
+        val player = Player(tile = Tile(6520, 80, 1))
+        val exit = Tile(2953, 3224)
+        player.saveTile = exit
+
+        assertEquals(exit, player.copy().toPlayer().tile)
+        assertEquals(Tile(6520, 80, 1), player.tile)
+        player.saveTile = null
+        assertEquals(player.tile, player.copy().tile)
+    }
 
     @Test
     fun `Snapshot doesn't share the player's friends`() {
