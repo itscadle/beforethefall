@@ -53,6 +53,7 @@ import world.gregs.voidps.engine.inv.equipment
 import world.gregs.voidps.engine.inv.inventory
 import world.gregs.voidps.network.client.instruction.ChatPublic
 import world.gregs.voidps.network.client.instruction.InteractDialogue
+import world.gregs.voidps.network.client.instruction.InteractInterface
 import world.gregs.voidps.network.client.instruction.InteractInterfaceObject
 import world.gregs.voidps.network.client.instruction.InteractObject
 import world.gregs.voidps.network.client.instruction.InteractPlayer
@@ -154,6 +155,10 @@ data object BotPohHosting : BotAction {
                 player["poh_main_weapon"] = main
                 player["poh_spec_weapon"] = spec
                 player["poh_spec_energy"] = if (spec == special) energy else 250
+                val task = seed % 6
+                if ((task == 3 || (task == 4 && seed / 6 % 3 != 0)) && seed / 6 % 11 == 0) {
+                    player["poh_fun_weapon"] = FUN_WEAPONS[seed / 6 / 11 % FUN_WEAPONS.size]
+                }
             }
         }
         player["trade_filter"] = "off"
@@ -300,6 +305,8 @@ data object BotPohHosting : BotAction {
             val instance = host.instance() ?: return
             if (task < 3 && !social && player.inventory.count("dragon_bones") == 0) player.inventory.add("dragon_bones", 28)
             player["poh_trap_visit"] = false
+            player.clear("poh_rack_choice")
+            player.clear("poh_rack_dialogue")
             player.clear("poh_bomber_armed")
             player.clear("poh_ring_spread_tile")
             player.clear("poh_ring_next_spread")
@@ -309,6 +316,12 @@ data object BotPohHosting : BotAction {
             player.joinInstance(instance)
             player.tele(player.arrival(host, instance))
             player["poh_visit_until"] = tick + 180 + random.nextInt(180)
+            return
+        }
+        val rackDialogue = player.get<String>("poh_rack_dialogue")
+        val rackChoice = player["poh_rack_choice", 0]
+        if (rackDialogue != null && rackChoice > 0 && player.hasOpen(rackDialogue)) {
+            dialogue(player, rackDialogue, "line$rackChoice", world)
             return
         }
         if (player.hasOpen("dialogue_skill_creation")) {
@@ -395,6 +408,31 @@ data object BotPohHosting : BotAction {
                 return
             }
         }
+        val funWeapon = player.get<String>("poh_fun_weapon")
+        val rackItem = when {
+            funWeapon == null -> null
+            player.equipped(EquipSlot.Weapon).id != funWeapon -> funWeapon
+            funWeapon == "wooden_sword" && player.equipped(EquipSlot.Shield).id != "wooden_shield_weapons_rack" -> "wooden_shield_weapons_rack"
+            else -> null
+        }
+        if (rackItem != null && player["house_ring", ""] != "combat") {
+            if (player.inventory.contains(rackItem)) {
+                if (equipInventory(player, rackItem, world, if (rackItem == "wooden_shield_weapons_rack") EquipSlot.Shield else EquipSlot.Weapon)) {
+                    player.clear("poh_rack_choice")
+                    player.clear("poh_rack_dialogue")
+                }
+                return
+            }
+            val rack = objects(base, position).firstOrNull { it.id in setOf("weapons_rack", "extra_weapons_rack", "glove_rack") }
+            val stock = rack?.let { Tables.itemListOrNull("house_storage.${it.id}.items") }
+            val choice = stock?.indexOf(rackItem) ?: -1
+            if (rack != null && stock != null && choice >= 0) {
+                player["poh_rack_choice"] = choice + 1
+                player["poh_rack_dialogue"] = "dialogue_multi${stock.size}"
+                interact(player, rack, "Search", world)
+                return
+            }
+        }
         val ring = objects(base, position).filter { it.id == "combat_ring" }
         val fighters = Players.filter {
             it !== player && !it.dead && it.houseOwner() === host && it.tile.zone == ringZone && it["house_ring", ""] == "combat"
@@ -458,6 +496,14 @@ data object BotPohHosting : BotAction {
 
     private fun maybeSpecial(bot: Bot, world: BotWorld, frame: BehaviourFrame) {
         val player = bot.player
+        // House rack items are removed by native leaveHouse. The original primary remains in inventory.
+        if (player.get<String>("poh_fun_weapon") != null) {
+            val primary = player.get<String>("poh_main_weapon")
+            if (player.houseOwner() == null && primary != null && player.equipped(EquipSlot.Weapon).isEmpty()) {
+                equipInventory(player, primary, world)
+            }
+            return
+        }
         val fight = player.mode as? CombatMovement
         val target = fight?.target as? Player
         val fightingPlayer = pvpArea(player) && target != null && !target.dead
@@ -592,6 +638,19 @@ data object BotPohHosting : BotAction {
 
     private fun objects(base: world.gregs.voidps.type.Zone, position: Int): List<GameObject> = roomZone(base, position).toCuboid().flatMap { GameObjects.at(it) }
 
+    private fun equipInventory(player: Player, item: String, world: BotWorld, equipSlot: EquipSlot = EquipSlot.Weapon): Boolean {
+        val slot = player.inventory.indexOf(item)
+        if (slot < 0) return false
+        val def = InterfaceDefinitions.getOrNull("inventory") ?: return false
+        val component = InterfaceDefinitions.getComponent("inventory", "inventory") ?: return false
+        val id = InterfaceDefinitions.getComponentId("inventory", "inventory") ?: return false
+        val options = component.options ?: component.getOrNull("options") ?: emptyArray()
+        val option = options.indexOfFirst { it == "Equip" || it == "Wield" }
+        if (option == -1) return false
+        return world.execute(player, InteractInterface(def.id, id, player.inventory[slot].def.id, slot, option)) &&
+            player.equipped(equipSlot).id == item
+    }
+
     private fun interact(player: Player, target: GameObject, option: String, world: BotWorld) {
         val index = target.def(player).options?.indexOf(option) ?: -1
         if (index >= 0) world.execute(player, InteractObject(target.intId, target.x, target.y, index + 1))
@@ -636,5 +695,6 @@ data object BotPohHosting : BotAction {
     )
     private val LOW_LEVEL_CAPES = listOf("red_cape", "blue_cape", "team_1_cape", "team_8_cape", "diving_apparatus", "avas_attractor")
     private val CAPES = LOW_LEVEL_CAPES + listOf("avas_accumulator", "obsidian_cape", "cape_of_legends", "guthix_cape", "team_25_cape")
+    private val FUN_WEAPONS = listOf("boxing_gloves_red", "boxing_gloves_blue", "wooden_sword")
     private val SPECIAL_WEAPONS = listOf("dragon_dagger" to 250, "dragon_dagger_p++" to 250, "dragon_claws" to 500, "armadyl_godsword" to 500, "dragon_mace" to 250, "granite_maul" to 500)
 }

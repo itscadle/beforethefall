@@ -13,6 +13,9 @@ import content.bot.Bot
 import content.bot.BotManager
 import content.entity.player.combat.special.specialAttack
 import content.entity.player.combat.special.specialAttackEnergy
+import content.entity.combat.hit.Damage
+import content.entity.combat.hit.Hit
+import world.gregs.voidps.engine.entity.item.Item
 import world.gregs.voidps.network.login.protocol.visual.update.player.EquipSlot
 import world.gregs.voidps.engine.entity.character.player.equip.equipped
 import content.bot.allocation.BotSpawns
@@ -458,6 +461,50 @@ class HousePartyBotsTest : WorldTest() {
         }
     }
 
+
+    @Test
+    fun `A playful guest obtains and equips real rack gloves and the rack weapons retain melee damage`() {
+        val host = member("rimmington", "poh_host")
+        val name = (0..200).map { "rack_guest$it" }.first { it.hashCode().absoluteValue % 6 == 3 }
+        val guest = member("rimmington", "poh_guest", name)
+        val human = createPlayer(Tables.tile("house_locations.rimmington.exit"), "rack_test")
+        try {
+            act(host)
+            act(guest)
+            val player = guest.player
+            player["poh_fun_weapon"] = "boxing_gloves_red"
+            player["poh_main_weapon"] = "abyssal_whip"
+            player.equipment.set(EquipSlot.Weapon.index, "abyssal_whip")
+            assertEquals(0, player.inventory.count("boxing_gloves_red"))
+            var equipped = false
+            repeat(150) {
+                act(host)
+                act(guest)
+                tick()
+                equipped = equipped || player.equipped(EquipSlot.Weapon).id == "boxing_gloves_red"
+            }
+            assertTrue(equipped, "The rack must supply actual gloves using Search and the native choice dialogue.")
+            assertEquals("boxing_gloves_red", player.equipped(EquipSlot.Weapon).id)
+            assertTrue(player.inventory.contains("abyssal_whip"))
+            for (id in listOf("boxing_gloves_red", "boxing_gloves_blue", "wooden_sword", "pugel")) {
+                val weapon = Item(id)
+                assertTrue(Damage.maximum(player, human, "crush", weapon) > 0, "$id must have nonzero potential damage.")
+                assertTrue(Hit.chance(player, human, "crush", weapon) > 0.0, "$id must be capable of a successful hit.")
+            }
+            player.leaveHouse()
+            assertEquals(0, player.inventory.count("boxing_gloves_red"))
+            assertFalse(player.equipped(EquipSlot.Weapon).id == "boxing_gloves_red")
+            act(guest)
+            assertEquals("abyssal_whip", player.equipped(EquipSlot.Weapon).id)
+            player["poh_fun_weapon"] = "wooden_sword"
+            repeat(150) { act(host); act(guest); tick() }
+            assertEquals("wooden_sword", player.equipped(EquipSlot.Weapon).id)
+            assertEquals("wooden_shield_weapons_rack", player.equipped(EquipSlot.Shield).id)
+        } finally {
+            ownerCleanup(guest)
+            ownerCleanup(host)
+        }
+    }
 
     private fun ownerCleanup(bot: Bot) {
         bot.player.leaveHouse()
