@@ -261,8 +261,10 @@ class HouseCombatRoom : Script {
             clearWalkTrigger()
         }
         clear("house_ring_exit")
-        clear("in_pvp")
-        options.remove("Attack")
+        if (!get("house_dungeon_pvp", false)) {
+            clear("in_pvp")
+            options.remove("Attack")
+        }
     }
 
     /**

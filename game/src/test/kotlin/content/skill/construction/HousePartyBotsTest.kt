@@ -2,6 +2,10 @@ package content.skill.construction
 
 import WorldTest
 import objectOption
+import playerOption
+import content.quest.instance
+import content.quest.joinInstance
+import world.gregs.voidps.engine.entity.character.mode.combat.CombatMovement
 import content.bot.Bot
 import content.bot.BotManager
 import content.entity.player.combat.special.specialAttackEnergy
@@ -12,6 +16,7 @@ import content.bot.allocation.BotWeightedSpawn
 import content.bot.behaviour.BehaviourFrame
 import content.bot.behaviour.BotGameWorld
 import content.bot.behaviour.action.BotPohHosting
+import content.skill.construction.House.Companion.arrival
 import content.skill.construction.House.Companion.houseBase
 import content.skill.construction.House.Companion.houseOwner
 import content.skill.construction.House.Companion.inOwnHouse
@@ -119,7 +124,7 @@ class HousePartyBotsTest : WorldTest() {
             }
             val base = assertNotNull(host.player.houseBase())
             val guests = listOf(0, 3, 4, 5).map { task ->
-                val name = (0..200).map { "poh_guest_$it" }.first { it.hashCode().absoluteValue % 6 == task }
+                val name = (0..200).map { "poh_guest_$it" }.first { it.hashCode().absoluteValue % 6 == task && (task != 4 || it.hashCode().absoluteValue / 6 % 3 != 0) }
                 member("rimmington", "poh_guest", name).also(members::add).also(::act)
             }
             val prayer = guests[0].player
@@ -261,7 +266,7 @@ class HousePartyBotsTest : WorldTest() {
             val host = member("rimmington", "poh_host").also(members::add)
             act(host)
             repeat(60) { act(host); tick() }
-            val guests = (0..100).map { "pray$it" }.filter { it.hashCode().absoluteValue % 6 < 3 }.take(10).map { name ->
+            val guests = (0..100).map { "pray$it" }.filter { it.hashCode().absoluteValue % 6 < 2 }.take(10).map { name ->
                 member("rimmington", "poh_guest", name).also(members::add).also(::act)
             }
             val initial = guests.associateWith { it.player.experience.get(Skill.Prayer) }
@@ -284,7 +289,7 @@ class HousePartyBotsTest : WorldTest() {
         val members = mutableListOf<Bot>()
         try {
             for (task in listOf(0, 3, 4)) {
-                val sample = (0..200).map { "kit${task}_$it" }.filter { it.hashCode().absoluteValue % 6 == task }.take(12).map { name ->
+                val sample = (0..200).map { "kit${task}_$it" }.filter { it.hashCode().absoluteValue % 6 == task && (task != 4 || it.hashCode().absoluteValue / 6 % 3 != 0) }.take(12).map { name ->
                     member("rimmington", "poh_guest", name).also(members::add).also(::act).player
                 }
                 assertTrue(sample.map { it.equipped(EquipSlot.Chest).id }.toSet().size >= 5)
@@ -292,7 +297,8 @@ class HousePartyBotsTest : WorldTest() {
                 assertTrue(sample.all { it.equipped(EquipSlot.Cape).isNotEmpty() })
                 if (task >= 3) {
                     assertTrue(sample.map { it.equipped(EquipSlot.Weapon).id }.toSet().size >= 4)
-                    assertTrue(sample.all { it.get<String>("poh_spec_weapon") != null })
+                    assertTrue(sample.count { it.get<String>("poh_spec_weapon") != null } >= 6)
+                    assertTrue(sample.all { it["auto_retaliate", false] })
                 }
             }
         } finally {
@@ -307,7 +313,7 @@ class HousePartyBotsTest : WorldTest() {
             val host = member("rimmington", "poh_host").also(members::add)
             act(host)
             repeat(50) { act(host); tick() }
-            val guests = (0..200).map { "spec$it" }.filter { it.hashCode().absoluteValue % 6 == 3 }.take(3).map { name ->
+            val guests = (0..200).map { "spec$it" }.filter { it.hashCode().absoluteValue % 6 == 3 }.take(6).map { name ->
                 member("rimmington", "poh_guest", name).also(members::add).also(::act).player
             }
             guests.forEach { it.specialAttackEnergy = 1000 }
@@ -325,6 +331,43 @@ class HousePartyBotsTest : WorldTest() {
             members.reversed().forEach(::ownerCleanup)
         }
     }
+
+    @Test
+    fun `House fighters retaliate against a real player and do not require a bot opponent`() {
+        val host = member("rimmington", "poh_host")
+        val name = (0..200).map { "retaliate$it" }.first { it.hashCode().absoluteValue % 6 == 3 }
+        val guest = member("rimmington", "poh_guest", name)
+        val human = createPlayer(Tables.tile("house_locations.rimmington.exit"), "human_guest")
+        try {
+            act(host)
+            act(guest)
+            repeat(100) { act(host); act(guest); tick() }
+            assertEquals("combat", guest.player["house_ring", ""])
+            val instance = assertNotNull(host.player.instance())
+            human.joinInstance(instance)
+            human.tele(human.arrival(host.player, instance))
+            val adjacent = guest.player.tile.zone.toCuboid().filter { tile -> tile.distanceTo(guest.player.tile) == 1 && GameObjects.at(tile).any { it.shape == world.gregs.voidps.engine.entity.obj.ObjectShape.GROUND_DECOR && (it.id.startsWith("combat_ring") || it.id.startsWith("combat_mat")) } }.firstOrNull() ?: guest.player.tile
+            human.tele(adjacent)
+            human.levels.set(Skill.Constitution, 990)
+            human["house_ring"] = "combat"
+            human["in_pvp"] = true
+            human.options.set(1, "Attack")
+            assertTrue(content.entity.combat.Target.attackable(human, guest.player, message = false), "Human must be eligible to attack a bot.")
+            human.playerOption(guest.player, "Attack")
+            var retaliated = false
+            repeat(20) {
+                act(guest)
+                tick()
+                retaliated = retaliated || (guest.player.mode as? CombatMovement)?.target === human
+            }
+            assertTrue(retaliated, "A house fighter should retaliate against an attacking human. Human mode: ${human.mode}; bot mode: ${guest.player.mode}; human tile: ${human.tile}; bot tile: ${guest.player.tile}; human owner: ${human.houseOwner()}; bot owner: ${guest.player.houseOwner()}")
+        } finally {
+            human.leaveHouse()
+            ownerCleanup(guest)
+            ownerCleanup(host)
+        }
+    }
+
 
     private fun ownerCleanup(bot: Bot) {
         bot.player.leaveHouse()

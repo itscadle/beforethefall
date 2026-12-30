@@ -9,6 +9,7 @@ import content.bot.behaviour.Reason
 import content.bot.bot
 import content.bot.isBot
 import content.entity.combat.Target
+import content.entity.combat.attackers
 import content.quest.instance
 import content.quest.joinInstance
 import content.skill.construction.House.Companion.arrival
@@ -20,6 +21,7 @@ import content.skill.construction.House.Companion.isFloorFree
 import content.skill.construction.House.Companion.leaveHouse
 import content.skill.construction.House.Companion.openHouseDoor
 import content.skill.construction.HouseFurniture.Companion.altarBonus
+import content.skill.construction.HouseGrid
 import content.skill.construction.HouseGrid.roomZone
 import content.skill.construction.HousePartyBots
 import content.skill.construction.HousePartyLayout
@@ -75,6 +77,7 @@ data object BotPohHosting : BotAction {
             "poh_host" -> host(player, location, world)
             "poh_advertiser" -> advertise(player, peers.filter { it.role == "poh_advertiser" }.map { it.player }, host, location, world)
             "poh_guest" -> if (host != null) {
+                retaliate(player, host, world)
                 maybeSpecial(bot, world, frame)
                 visit(player, host, location, world)
             }
@@ -134,10 +137,17 @@ data object BotPohHosting : BotAction {
                 if (ItemDefinitions.getOrNull(cape) != null) set(EquipSlot.Cape.index, Item(cape))
             }
         }
+        if (guest) player["auto_retaliate"] = true
         if (guest && seed % 6 >= 3) {
             val main = outfit[EquipSlot.Weapon]
             val (special, energy) = SPECIAL_WEAPONS[(seed / 6 / COMBAT_OUTFITS.size) % SPECIAL_WEAPONS.size]
-            if (main != null && ItemDefinitions.getOrNull(special) != null) {
+            if (main == "dharoks_greataxe") {
+                player["poh_death_prayer"] = if (seed / 6 % 2 == 0) "wrath" else "retribution"
+                player.experience.set(Skill.Prayer, Level.experience(Skill.Prayer, 99))
+                player.levels.set(Skill.Prayer, 99)
+            } else if (main == "karils_crossbow") {
+                player.equipment.transaction { set(EquipSlot.Ammo.index, Item("bolt_rack", 500)) }
+            } else if (main != null && ItemDefinitions.getOrNull(special) != null) {
                 val spec = if (combat < 75 && special == "armadyl_godsword") "dragon_dagger_p++" else special
                 player.inventory.add(spec)
                 player["poh_main_weapon"] = main
@@ -246,7 +256,9 @@ data object BotPohHosting : BotAction {
 
     private fun visit(player: Player, host: Player, location: String, world: BotWorld) {
         val tick = GameLoop.tick
-        val task = player.accountName.hashCode().absoluteValue % 6 // Prayer, upstairs and downstairs combat, and trapdoor guests.
+        val seed = player.accountName.hashCode().absoluteValue
+        val task = seed % 6 // Prayer, social, upstairs and downstairs combat, and trapdoor guests.
+        val social = task == 2 && seed / 6 % 3 == 0
         val exit = Tables.tile("house_locations.$location.exit")
         if (player.houseOwner() !== host) {
             if (player.houseOwner() != null) player.leaveHouse()
@@ -257,8 +269,9 @@ data object BotPohHosting : BotAction {
                 return
             }
             val instance = host.instance() ?: return
-            if (task < 3 && player.inventory.count("dragon_bones") == 0) player.inventory.add("dragon_bones", 28)
+            if (task < 3 && !social && player.inventory.count("dragon_bones") == 0) player.inventory.add("dragon_bones", 28)
             player["poh_trap_visit"] = false
+            player.clear("poh_bomber_armed")
             player["poh_prayer_walk_attempts"] = 0
             player["instance_logout"] = true
             player.joinInstance(instance)
@@ -277,13 +290,18 @@ data object BotPohHosting : BotAction {
             player.tile.x - player.tile.zone.tile.x in 2..5 &&
             player.tile.y - player.tile.zone.tile.y in 2..5
         // A trapped visitor must escape the actual cage (or die safely), never time out through its bars.
-        if ((!trapped && player["poh_visit_until", 0] <= tick) || (task < 3 && player.inventory.count("dragon_bones") == 0)) {
+        if ((!trapped && player["poh_visit_until", 0] <= tick) || (task < 3 && !social && player.inventory.count("dragon_bones") == 0)) {
             // The normal house leave operation handles instances, challenge state and owned items.
             player.leaveHouse()
             player["poh_return"] = tick + 8 + random.nextInt(18)
             return
         }
+        maybeTalk(player, base, social, task, world)
         if (player.mode !is EmptyMode || player.steps.isNotEmpty()) return
+        if (social) {
+            socialize(player, host, base, world)
+            return
+        }
         if (task < 3) {
             val altar = objects(base, HousePartyLayout.chapel).firstOrNull { it.id.startsWith("prayer_altar_gilded") } ?: return
             if (altarBonus(altar) != 3.5) return
@@ -329,6 +347,10 @@ data object BotPohHosting : BotAction {
             objects(base, HousePartyLayout.entrance).firstOrNull { it.id == "dungeon_entrance" }?.let { interact(player, it, "Enter", world) }
             return
         }
+        if (dungeon && seed / 6 % 3 == 0) {
+            hallFight(player, host, base, world)
+            return
+        }
         val position = if (dungeon) HousePartyLayout.dungeonRing else HousePartyLayout.groundRing
         val ringZone = roomZone(base, position)
         // A guest who escaped the cage still has to unlock ordinary dungeon doors.
@@ -350,8 +372,7 @@ data object BotPohHosting : BotAction {
         if (attack == -1) return
         val target = Players.filter {
             it !== player &&
-                it.isBot &&
-                it.bot.role == "poh_guest" &&
+                ((it.isBot && it.bot.role == "poh_guest") || (!it.isBot && seed / 6 % 5 == 0 && Players.count { bot -> bot.isBot && (bot.mode as? CombatMovement)?.target === it } < 2)) &&
                 it.houseOwner() === host &&
                 it.tile.zone == player.tile.zone &&
                 it["house_ring", ""] == "combat" &&
@@ -363,15 +384,115 @@ data object BotPohHosting : BotAction {
 
     private fun maybeSpecial(bot: Bot, world: BotWorld, frame: BehaviourFrame) {
         val player = bot.player
+        val fight = player.mode as? CombatMovement ?: return
+        if (!pvpArea(player) || fight.target !is Player || fight.target.dead) return
+        player.get<String>("poh_death_prayer")?.let { prayer ->
+            if (!player["poh_bomber_armed", false] && fight.started) {
+                player.levels.set(Skill.Constitution, 10)
+                player["poh_bomber_armed"] = true
+            }
+            BotPray(prayer).update(bot, world, frame)
+            return
+        }
         val spec = player.get<String>("poh_spec_weapon") ?: return
         val main = player.get<String>("poh_main_weapon") ?: return
-        val fight = player.mode as? CombatMovement ?: return
-        if (player["house_ring", ""] != "combat" || fight.target !is Player || fight.target.dead) return
         val worn = player.equipped(EquipSlot.Weapon).id
         if (player.specialAttack || worn == spec || (fight.started && GameLoop.tick >= player["poh_next_spec", 0])) {
             BotSpecAttack(spec, main, player["poh_spec_energy", 250]).update(bot, world, frame)
             if (player.specialAttack) player["poh_next_spec"] = GameLoop.tick + 10 + random.nextInt(15)
         }
+    }
+
+    private fun pvpArea(player: Player) = player["house_ring", ""] == "combat" || player["house_dungeon_pvp", false]
+
+    private fun retaliate(player: Player, host: Player, world: BotWorld) {
+        if (!pvpArea(player) || player.houseOwner() !== host) return
+        val attacker = player.attackers.filterIsInstance<Player>().firstOrNull {
+            !it.isBot && !it.dead && it.houseOwner() === host && Target.attackable(player, it, message = false)
+        } ?: return
+        if ((player.mode as? CombatMovement)?.target === attacker) return
+        val attack = player.options.indexOf("Attack")
+        if (attack >= 0) world.execute(player, InteractPlayer(attacker.index, attack))
+    }
+
+    private fun hallFight(player: Player, host: Player, base: world.gregs.voidps.type.Zone, world: BotWorld) {
+        if (!player["house_dungeon_pvp", false]) return
+        val attack = player.options.indexOf("Attack")
+        if (attack < 0) return
+        val target = Players.filter {
+            it !== player && !it.dead && it.houseOwner() === host && it.tile.level == player.tile.level &&
+                it["house_dungeon_pvp", false] && it["house_ring", ""] != "combat" &&
+                it.tile.distanceTo(player.tile) <= 7 && Target.attackable(player, it, message = false)
+        }.filter { candidate ->
+            candidate.isBot || Players.count { it.isBot && (it.mode as? CombatMovement)?.target === candidate } < 2
+        }.minWithOrNull(compareBy({ it.isBot }, { it.tile.distanceTo(player.tile) }))
+        if (target != null) {
+            world.execute(player, InteractPlayer(target.index, attack))
+            return
+        }
+        val rooms = HousePartyLayout.rooms.filter { it.id == "dungeon_junction" || it.id == "oubliette" }
+        val zone = roomZone(base, rooms[(player.accountName.hashCode().absoluteValue / 6 + GameLoop.tick / 30) % rooms.size].position)
+        val blocked = player.tile.zone.toCuboid().flatMap { GameObjects.at(it) }
+            .filter { it.id.startsWith("poh_dungeon_") && it.id.endsWith("_closed") }
+            .minByOrNull { it.tile.distanceTo(zone.tile.add(3, 3)) }
+        if (blocked != null && player.tile.zone != zone) {
+            interact(player, blocked, "Force", world)
+            return
+        }
+        val stand = zone.toCuboid().filter { isFloorFree(it) }.minByOrNull { it.distanceTo(zone.tile.add(1, 1)) } ?: return
+        if (player.tile != stand) player.walkTo(stand)
+    }
+
+    private fun socialize(player: Player, host: Player, base: world.gregs.voidps.type.Zone, world: BotWorld) {
+        val tick = GameLoop.tick
+        val seed = player.accountName.hashCode().absoluteValue / 6
+        val seat = player.get<GameObject>("house_seat")
+        if (seat != null) {
+            if (tick >= player["poh_seated_until", 0]) {
+                player["poh_seat_after"] = tick + 120 + random.nextInt(100)
+                player.get<Tile>("house_seat_from")?.let { player.walkTo(it) }
+                if (seat.id.endsWith("_throne")) host["poh_throne_available_after"] = tick + 70
+            }
+            return
+        }
+        val throne = roomZone(base, HousePartyLayout.throne)
+        val middle = throne.tile.add(3, 3)
+        val trapGuest = Players.any {
+            it !== player && it.houseOwner() === host && it.tile.level == middle.level &&
+                it.tile.x - middle.x in 0..1 && it.tile.y - middle.y in 0..1
+        }
+        if (seed % 2 == 0 && trapGuest && host["house_pvp_mode", false] && tick >= host["poh_next_drop", 0]) {
+            objects(base, HousePartyLayout.throne).firstOrNull { it.id == "mahogany_lever" }?.let {
+                interact(player, it, "Pull", world)
+                host["poh_next_drop"] = tick + 45 + random.nextInt(30)
+                return
+            }
+        }
+        if (tick < player["poh_seat_after", 0]) return
+        val chairs = objects(base, HousePartyLayout.throne).filter { it.id.endsWith("_throne") }
+        val occupied = Players.count {
+            it.houseOwner() === host && it.get<GameObject>("house_seat")?.id?.endsWith("_throne") == true
+        }
+        val canThrone = tick >= host["poh_throne_available_after", 0] && (occupied == 0 || (occupied == 1 && seed % 5 == 0))
+        val seats = if (canThrone && chairs.isNotEmpty() && seed % 2 == 0) chairs else
+            (objects(base, HousePartyLayout.throne) + objects(base, HouseGrid.roomPosition(5, 2, HouseGrid.GROUND_LEVEL))).filter { it.id.contains("bench") }
+        val target = seats.minByOrNull { it.tile.distanceTo(player.tile) } ?: return
+        player["poh_seated_until"] = tick + 100 + random.nextInt(100)
+        if (target.id.endsWith("_throne")) host["poh_throne_available_after"] = tick + 75
+        interact(player, target, "Sit-on", world)
+    }
+
+    private fun maybeTalk(player: Player, base: world.gregs.voidps.type.Zone, social: Boolean, task: Int, world: BotWorld) {
+        val tick = GameLoop.tick
+        if (player.accountName.hashCode().absoluteValue / 6 % 4 != 0 || tick < player["poh_next_talk", 0]) return
+        val lines = when {
+            player.mode is CombatMovement && pvpArea(player) -> listOf("nice hit", "gl", "close one")
+            social && player.get<GameObject>("house_seat") != null -> listOf("nice house", "anyone going downstairs?", "ty for hosting")
+            task < 3 && player.tile.zone == roomZone(base, HousePartyLayout.chapel) -> listOf("ty for hosting", "g altar ftw", "few more bones")
+            else -> return
+        }
+        world.execute(player, ChatPublic(lines.random(random), 0))
+        player["poh_next_talk"] = tick + 100 + random.nextInt(180)
     }
 
     private fun prayerStands(altar: GameObject): List<Tile> =
@@ -418,8 +539,13 @@ data object BotPohHosting : BotAction {
         mapOf(EquipSlot.Hat to "guthans_helm", EquipSlot.Chest to "guthans_platebody", EquipSlot.Legs to "guthans_chainskirt", EquipSlot.Weapon to "dragon_mace"),
         mapOf(EquipSlot.Hat to "rune_full_helm", EquipSlot.Chest to "granite_body", EquipSlot.Legs to "granite_legs", EquipSlot.Weapon to "rune_2h_sword"),
         mapOf(EquipSlot.Hat to "berserker_helm", EquipSlot.Chest to "proselyte_hauberk", EquipSlot.Legs to "proselyte_cuisse", EquipSlot.Weapon to "dragon_battleaxe"),
+        mapOf(EquipSlot.Hat to "dharoks_helm", EquipSlot.Chest to "dharoks_platebody", EquipSlot.Legs to "dharoks_platelegs", EquipSlot.Weapon to "dharoks_greataxe"),
+        mapOf(EquipSlot.Hat to "veracs_helm", EquipSlot.Chest to "veracs_brassard", EquipSlot.Legs to "veracs_plateskirt", EquipSlot.Weapon to "veracs_flail"),
+        mapOf(EquipSlot.Hat to "torags_helm", EquipSlot.Chest to "torags_platebody", EquipSlot.Legs to "torags_platelegs", EquipSlot.Weapon to "torags_hammers"),
+        mapOf(EquipSlot.Hat to "guthans_helm", EquipSlot.Chest to "guthans_platebody", EquipSlot.Legs to "guthans_chainskirt", EquipSlot.Weapon to "guthans_warspear"),
+        mapOf(EquipSlot.Hat to "karils_coif", EquipSlot.Chest to "karils_top", EquipSlot.Legs to "karils_skirt", EquipSlot.Weapon to "karils_crossbow"),
     )
     private val LOW_LEVEL_CAPES = listOf("red_cape", "blue_cape", "team_1_cape", "team_8_cape", "diving_apparatus", "avas_attractor")
     private val CAPES = LOW_LEVEL_CAPES + listOf("avas_accumulator", "obsidian_cape", "cape_of_legends", "guthix_cape", "team_25_cape")
-    private val SPECIAL_WEAPONS = listOf("dragon_dagger_p++" to 250, "dragon_claws" to 500, "armadyl_godsword" to 500, "dragon_mace" to 250, "granite_maul" to 500)
+    private val SPECIAL_WEAPONS = listOf("dragon_dagger" to 250, "dragon_dagger_p++" to 250, "dragon_claws" to 500, "armadyl_godsword" to 500, "dragon_mace" to 250, "granite_maul" to 500)
 }
