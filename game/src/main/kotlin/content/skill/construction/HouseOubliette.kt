@@ -27,20 +27,20 @@ import world.gregs.voidps.type.random
 class HouseOubliette : Script {
     init {
         moved {
-            if (contains("house_owner") && !softTimers.contains("oubliette") && floor() != null) {
+            if (contains("house_owner") && !softTimers.contains("oubliette") && oublietteFloor() != null) {
                 softTimers.start("oubliette")
             }
         }
 
         timerStart("oubliette") {
-            if (floor() == "tentacle_pool") {
+            if (oublietteFloor() == "tentacle_pool") {
                 renderEmote("swim")
             }
             2
         }
 
         timerTick("oubliette") {
-            val floor = floor() ?: return@timerTick Timer.CANCEL
+            val floor = oublietteFloor() ?: return@timerTick Timer.CANCEL
             if (houseOwner()?.get("house_challenge_mode", false) != true) {
                 return@timerTick Timer.CONTINUE
             }
@@ -63,21 +63,19 @@ class HouseOubliette : Script {
         }
     }
 
-    /**
-     * The harmful floor the player is currently in
-     */
-    private fun Player.floor(): String? {
-        val base = houseBase() ?: return null
-        val owner = houseOwner() ?: return null
-        val position = roomPosition(base, tile.zone) ?: return null
-        val corner = tile.zone.tile
-        if (owner.houseRoom(position) != "oubliette" || tile.x - corner.x !in 2..5 || tile.y - corner.y !in 2..5) {
-            return null
-        }
-        return owner.houseFurniture(position, "oubliette_floor").takeIf { it == "flame_pit" || it == "tentacle_pool" }
-    }
-
     companion object {
+        /** The harmful floor the player is currently standing on, not just the room's furniture. */
+        fun Player.oublietteFloor(): String? {
+            val base = houseBase() ?: return null
+            val owner = houseOwner() ?: return null
+            val position = roomPosition(base, tile.zone) ?: return null
+            val corner = tile.zone.tile
+            if (owner.houseRoom(position) != "oubliette" || tile.x - corner.x !in 2..5 || tile.y - corner.y !in 2..5) {
+                return null
+            }
+            return owner.houseFurniture(position, "oubliette_floor").takeIf { it == "flame_pit" || it == "tentacle_pool" }
+        }
+
         /**
          * Drops the player into the middle of the oubliette at [position] in [owner]'s house
          */

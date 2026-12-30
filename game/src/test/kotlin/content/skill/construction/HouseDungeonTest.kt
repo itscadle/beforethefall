@@ -27,6 +27,7 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
 import world.gregs.voidps.engine.client.ui.dialogue
 import world.gregs.voidps.engine.client.ui.hasOpen
+import world.gregs.voidps.engine.data.definition.AnimationDefinitions
 import world.gregs.voidps.engine.data.definition.Tables
 import world.gregs.voidps.engine.entity.character.move.tele
 import world.gregs.voidps.engine.entity.character.npc.NPC
@@ -371,6 +372,35 @@ class HouseDungeonTest : WorldTest() {
         assertNotEquals(outside, waiting.tile)
         assertNotNull(GameObjects.findOrNull(closed.tile, closed.id))
         assertTrue(owner.objects(below, "${cage}_door_opened").isEmpty())
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+        "Pick-lock,pick_lock,true,tentacle_pool",
+        "Pick-lock,pick_lock,false,tentacle_pool",
+        "Force,force_lock,true,tentacle_pool",
+        "Force,force_lock,false,tentacle_pool",
+        "Pick-lock,pick_lock,true,flame_pit",
+        "Force,force_lock,false,flame_pit",
+    )
+    fun `Cage lock animation depends on whether the player is actually in water`(option: String, animation: String, inCage: Boolean, floor: String) {
+        val owner = createOwner("oubliette", "oubliette_prison" to "bone_cage", "oubliette_floor" to floor)
+        owner.enterPortal()
+        val closed = owner.objects(below, "bone_cage_door_closed").single()
+        val center = owner.zone(below).tile.add(3, 3)
+        val across = Door.tile(closed, 1)
+        val (inside, outside) = if (closed.tile.distanceTo(center) <= across.distanceTo(center)) {
+            closed.tile to across
+        } else {
+            across to closed.tile
+        }
+        val guest = guest(owner, if (inCage) inside else outside)
+        val dry = AnimationDefinitions.get(animation).id
+        val wet = AnimationDefinitions.get("${animation}_in_water").id
+        roll(255)
+        guest.objectOption(closed, option)
+        tickIf(8) { guest.visuals.animation.force !in setOf(dry, wet) }
+        assertEquals(if (inCage && floor == "tentacle_pool") wet else dry, guest.visuals.animation.force)
     }
 
     @Test

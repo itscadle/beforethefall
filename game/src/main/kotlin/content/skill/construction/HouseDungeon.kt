@@ -12,7 +12,7 @@ import content.skill.construction.House.Companion.openHouseDoor
 import content.skill.construction.HouseChallenge.Companion.announce
 import content.skill.construction.HouseChallenge.Companion.guarded
 import content.skill.construction.HouseGrid.roomPosition
-import content.skill.construction.HouseHotspots.houseFurniture
+import content.skill.construction.HouseOubliette.Companion.oublietteFloor
 import content.skill.construction.HouseRooms.houseRoom
 import world.gregs.voidps.engine.GameLoop
 import world.gregs.voidps.engine.Script
@@ -131,7 +131,7 @@ class HouseDungeon : Script {
             return
         }
         message("You attempt to $action the lock...", ChatType.Filter)
-        val water = door.id.contains("_cage_door") && houseOwner()?.houseFurniture(room(door) ?: return, "oubliette_floor") == "tentacle_pool"
+        val water = door.id.contains("_cage_door") && oublietteFloor() == "tentacle_pool"
         val animation = if (skill == Skill.Strength) "force_lock" else "pick_lock"
         anim(if (water) "${animation}_in_water" else animation)
         if (skill == Skill.Strength) {
