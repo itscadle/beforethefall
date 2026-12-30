@@ -41,6 +41,7 @@ import world.gregs.voidps.engine.entity.character.player.skill.Skill
 import world.gregs.voidps.type.Direction
 import world.gregs.voidps.engine.entity.obj.GameObjects
 import world.gregs.voidps.engine.entity.obj.ObjectShape
+import world.gregs.voidps.engine.GameLoop
 import world.gregs.voidps.engine.get
 import world.gregs.voidps.engine.inv.equipment
 import world.gregs.voidps.engine.inv.inventory
@@ -206,7 +207,25 @@ class HousePartyBotsTest : WorldTest() {
                 val realPortal = assertNotNull(BotPohHosting.advertisingPortal(location))
                 assertTrue(ads.all { realPortal.nearestTo(it.tile).distanceTo(it.tile) >= 2 }, "Advertisers must leave the portal footprint and approach clear.")
                 assertEquals(3, ads.map { it.equipment.items.map { item -> item.id } }.toSet().size)
-                assertTrue(ads.all { it["poh_next_ad", 0] > 0 })
+                assertTrue(ads.all { it["poh_last_ad", -1] >= 0 })
+                val previous = ads.associateWith { it["poh_last_ad", 0] }.toMutableMap()
+                val rotation = mutableListOf<String>()
+                var last = previous.values.max()
+                repeat(45) {
+                    tick()
+                    for (ad in ads) {
+                        val spoken = ad["poh_last_ad", 0]
+                        if (spoken > previous.getValue(ad)) {
+                            assertTrue(spoken - last <= 13, "Advertiser silence exceeded 13 ticks.")
+                            rotation.add(ad.accountName)
+                            last = spoken
+                            previous[ad] = spoken
+                        }
+                    }
+                }
+                assertTrue(GameLoop.tick - last <= 13)
+                assertEquals(3, rotation.toSet().size, "All three ready advertisers should take a turn.")
+                assertTrue(rotation.zipWithNext().all { (first, second) -> first != second })
                 val guests = members.count { it.role == "poh_guest" && it.player.houseOwner() === host }
                 println("POPULATION $allocation: $guests active guests")
                 assertTrue(guests >= 35, "Most guests should be inside; actual $guests")

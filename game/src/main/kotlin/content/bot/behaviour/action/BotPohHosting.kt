@@ -251,14 +251,17 @@ data object BotPohHosting : BotAction {
         val owner = host ?: return
         if (!owner.inOwnHouse()) return
         val tick = GameLoop.tick
-        val next = player["poh_next_ad", 0]
-        if (tick >= next) {
+        val next = owner["poh_next_ad", 0]
+        val ready = advertisers.filter { !it.dead && it.get<Tile>("poh_ad_stand") == it.tile }
+        val nextSpeaker = ready.minWithOrNull(compareBy({ it["poh_last_ad", Int.MIN_VALUE / 2] }, { it.accountName }))
+        if (tick >= next && nextSpeaker === player) {
             val slogans = listOf("g altar - dungeon - max house", "350% prayer xp - portals - pvp", "max house - lit altar - combat rings")
             val colours = listOf(1, 3, 4, 6, 7)
             val effects = listOf(1, 2, 4)
             val text = "${slogans.random(random)} - ${owner.name}"
             world.execute(player, ChatPublic(text, (colours.random(random) shl 8) or effects.random(random)))
-            player["poh_next_ad"] = tick + 25 + random.nextInt(25) + slot * 7
+            player["poh_last_ad"] = tick
+            owner["poh_next_ad"] = tick + 10 + random.nextInt(4)
         }
         if (tick >= player["poh_next_emote", 0] && player.steps.isEmpty()) {
             player.anim(listOf("emote_dance", "emote_twirl", "emote_wave", "emote_cheer").random(random))
