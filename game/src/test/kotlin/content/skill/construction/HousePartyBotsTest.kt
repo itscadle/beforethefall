@@ -333,14 +333,21 @@ class HousePartyBotsTest : WorldTest() {
             guests.forEach { it.specialAttackEnergy = 1000 }
             var switched = false
             var spent = false
+            var mostOccupiedTiles = 0
+            var mostFightingTiles = 0
             repeat(150) {
                 members.forEach(::act)
                 tick()
+                val inRing = guests.filter { it["house_ring", ""] == "combat" }
+                mostOccupiedTiles = maxOf(mostOccupiedTiles, inRing.map { it.tile }.toSet().size)
+                mostFightingTiles = maxOf(mostFightingTiles, inRing.filter { it.mode is CombatMovement }.map { it.tile }.toSet().size)
                 switched = switched || guests.any { it.equipped(EquipSlot.Weapon).id == it.get<String>("poh_spec_weapon") }
                 spent = spent || guests.any { it.specialAttackEnergy < 1000 }
             }
             assertTrue(switched, "A combat visitor must really equip its special weapon.")
             assertTrue(spent, "Native combat must consume special energy.")
+            assertTrue(mostOccupiedTiles >= 4, "Ring guests should spread across at least four tiles, got $mostOccupiedTiles.")
+            assertTrue(mostFightingTiles >= 3, "Active fighters should occupy more than two tiles, got $mostFightingTiles.")
         } finally {
             members.reversed().forEach(::ownerCleanup)
         }

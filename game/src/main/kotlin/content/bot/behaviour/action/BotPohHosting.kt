@@ -46,6 +46,7 @@ import world.gregs.voidps.engine.entity.character.player.skill.level.Level
 import world.gregs.voidps.engine.entity.item.Item
 import world.gregs.voidps.engine.entity.obj.GameObject
 import world.gregs.voidps.engine.entity.obj.GameObjects
+import world.gregs.voidps.engine.entity.obj.ObjectShape
 import world.gregs.voidps.engine.get
 import world.gregs.voidps.engine.inv.add
 import world.gregs.voidps.engine.inv.equipment
@@ -300,6 +301,9 @@ data object BotPohHosting : BotAction {
             if (task < 3 && !social && player.inventory.count("dragon_bones") == 0) player.inventory.add("dragon_bones", 28)
             player["poh_trap_visit"] = false
             player.clear("poh_bomber_armed")
+            player.clear("poh_ring_spread_tile")
+            player.clear("poh_ring_next_spread")
+            player["poh_ring_positioned"] = false
             player["poh_prayer_walk_attempts"] = 0
             player["instance_logout"] = true
             player.joinInstance(instance)
@@ -392,23 +396,65 @@ data object BotPohHosting : BotAction {
             }
         }
         val ring = objects(base, position).filter { it.id == "combat_ring" }
+        val fighters = Players.filter {
+            it !== player && !it.dead && it.houseOwner() === host && it.tile.zone == ringZone && it["house_ring", ""] == "combat"
+        }
         if (player["house_ring", ""] != "combat") {
-            ring.minByOrNull { it.tile.distanceTo(player.tile) }?.let { interact(player, it, "Climb-over", world) }
+            player["poh_ring_positioned"] = false
+            val ropes = ring.filter { it.def(player).options?.contains("Climb-over") == true }.sortedBy { it.tile.id }
+            if (ropes.isEmpty()) return
+            // Different guests prefer different ropes; if one side is crowded, another takes priority.
+            val offset = (seed / 6) % ropes.size
+            val ordered = ropes.drop(offset) + ropes.take(offset)
+            ordered.minByOrNull { rope ->
+                val inside = rope.tile.add(rope.direction().rotate(if (rope.shape == ObjectShape.WALL_STRAIGHT) -2 else -1))
+                fighters.count { it.tile.distanceTo(inside) <= 1 }
+            }?.let { interact(player, it, "Climb-over", world) }
             return
         }
+        if (spreadRing(player, ringZone, fighters, seed)) return
         val attack = player.options.indexOf("Attack")
         if (attack == -1) return
-        val target = Players.filter {
-            it !== player &&
-                ((it.isBot && it.bot.role == "poh_guest") || (!it.isBot && seed / 6 % 5 == 0 && Players.count { bot -> bot.isBot && (bot.mode as? CombatMovement)?.target === it } < 2)) &&
-                it.houseOwner() === host &&
-                it.tile.zone == player.tile.zone &&
-                it["house_ring", ""] == "combat" &&
-                !it.dead &&
-                Target.attackable(player, it, message = false)
-        }.minWithOrNull(compareBy({ it.tile == player.tile }, { it.tile.distanceTo(player.tile) })) ?: return
+        val target = fighters.filter { candidate ->
+            ((candidate.isBot && candidate.bot.role == "poh_guest") ||
+                (!candidate.isBot && seed / 6 % 5 == 0 && fighters.count { it.isBot && (it.mode as? CombatMovement)?.target === candidate } < 2)) &&
+                Target.attackable(player, candidate, message = false)
+        }.minWithOrNull(compareBy(
+            { (it.mode as? CombatMovement)?.target !== player },
+            { fighters.count { other -> (other.mode as? CombatMovement)?.target === it } },
+            { it.mode is CombatMovement },
+            { it.tile == player.tile },
+            { it.tile.distanceTo(player.tile) },
+        )) ?: return
         world.execute(player, InteractPlayer(target.index, attack))
     }
+
+    /** Spread idle visitors across genuine ring tiles without interrupting an active fight. */
+    private fun spreadRing(player: Player, zone: world.gregs.voidps.type.Zone, fighters: List<Player>, seed: Int): Boolean {
+        val tick = GameLoop.tick
+        if (tick < player["poh_ring_next_spread", 0]) return false
+        val overlapping = fighters.any { it.tile == player.tile }
+        if (player["poh_ring_positioned", false] && !overlapping) return false
+        val stands = zone.toCuboid().filter { tile ->
+            isFloorFree(tile) && GameObjects.at(tile).any {
+                it.shape == ObjectShape.GROUND_DECOR && (it.id.startsWith("combat_ring") || it.id.startsWith("combat_mat"))
+            }
+        }.sortedBy { it.id }
+        if (stands.isEmpty()) return false
+        val offset = (seed / 6) % stands.size
+        val ordered = stands.drop(offset) + stands.take(offset)
+        val stand = ordered.minWithOrNull(compareBy(
+            { tile -> fighters.count { it.tile == tile || it.get<Tile>("poh_ring_spread_tile") == tile } },
+            { tile -> fighters.count { it.tile.distanceTo(tile) <= 1 } },
+        )) ?: return false
+        player["poh_ring_positioned"] = true
+        player["poh_ring_spread_tile"] = stand
+        player["poh_ring_next_spread"] = tick + 20
+        if (stand == player.tile) return false
+        player.walkTo(stand)
+        return true
+    }
+
 
     private fun maybeSpecial(bot: Bot, world: BotWorld, frame: BehaviourFrame) {
         val player = bot.player
