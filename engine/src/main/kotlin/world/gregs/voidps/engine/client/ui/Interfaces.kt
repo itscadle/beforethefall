@@ -280,18 +280,33 @@ val Player.dialogue: String?
 val Player.menu: String?
     get() = interfaces.get("main_screen") ?: interfaces.get("underlay")
 
-fun Player.closeDialogue(): Boolean {
-    if (suspension is Suspension.Continue || suspension is Suspension.IntEntry || suspension is Suspension.StringEntry || suspension is Suspension.NameEntry) {
+fun Player.closeDialogue(): Boolean = closeDialogue(closeClientEntry = true)
+
+private fun Player.closeDialogue(closeClientEntry: Boolean): Boolean {
+    val serverInput = suspension is Suspension.Continue || suspension is Suspension.IntEntry || suspension is Suspension.StringEntry || suspension is Suspension.NameEntry
+    if (serverInput) {
         suspension = null
     }
-    sendScript("close_entry")
+    if (closeClientEntry || serverInput) {
+        sendScript("close_entry")
+    }
     return closeType("dialogue_box") || closeType("dialogue_box_small")
 }
 
 fun Player.closeMenu(): Boolean = close(menu)
 
-fun Player.closeInterfaces(): Boolean {
-    var closed = closeDialogue()
+fun Player.closeInterfaces(): Boolean = closeInterfaces(closeClientEntry = true)
+
+/**
+ * Combat still interrupts server-owned interfaces and input, but private messages
+ * are composed entirely within the client's chat box. A hit in the ordinary game
+ * viewport must not send close_entry (CS2 101) and erase that local draft.
+ */
+fun Player.closeInterfacesForCombat(): Boolean =
+    closeInterfaces(closeClientEntry = dialogue != null || menu != null || interfaces.get("wide_screen") != null)
+
+private fun Player.closeInterfaces(closeClientEntry: Boolean): Boolean {
+    var closed = closeDialogue(closeClientEntry)
     if (closeMenu() || close(interfaces.get("wide_screen"))) {
         closed = true
     }
