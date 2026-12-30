@@ -321,6 +321,9 @@ id = 3613
 [cage_throneroom_raise]
 id = 3614
 
+[desert_comedy_fall]
+id = 1950
+
 [tentacle_monster_attack]
 id = 3618
 

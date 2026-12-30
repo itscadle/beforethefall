@@ -408,9 +408,79 @@ class HouseDungeonTest : WorldTest() {
         tick()
 
         owner.objectOption(lever, "Pull")
-        tick(3)
+        tickIf { owner.objects(throne, "throne_room_open_pitfall").isEmpty() }
 
+        assertEquals(owner.zone(throne), guest.tile.zone)
+        assertEquals(1950, guest.visuals.animation.force)
+        assertEquals(354, guest.visuals.secondaryGraphic.id)
+        val pit = owner.objects(throne, "throne_room_open_pitfall")
+        assertEquals(4, pit.size)
+        assertTrue(pit.all { it.shape == 22 })
+        tick(7)
         assertEquals(owner.zone(below), guest.tile.zone)
+        assertEquals(0, owner.objects(throne, "throne_room_open_pitfall").size)
+        assertEquals(4, owner.objects(throne, "floor_decoration_basic_wood").size)
+    }
+
+    @Test
+    fun `Trapdoor floor visibly opens even without guests`() {
+        val owner = createOwner("oubliette")
+        owner.addHouseRoom("throne_room", throne)
+        owner.addHouseFurniture(throne, "throne_room_lever_space", "oak_lever")
+        owner.addHouseFurniture(throne, "throne_room_floor_space", "trapdoor_4")
+        owner.enterPortal()
+        val lever = owner.objects(throne, "oak_lever").single()
+        owner.tele(lever.tile.addY(-1))
+        tick()
+
+        owner.objectOption(lever, "Pull")
+        tick(3)
+        assertEquals(4, owner.objects(throne, "throne_room_open_pitfall").size)
+        tick(7)
+        assertEquals(0, owner.objects(throne, "throne_room_open_pitfall").size)
+        assertEquals(4, owner.objects(throne, "floor_decoration_basic_wood").size)
+    }
+
+    @Test
+    fun `Trapdoor floor without an oubliette stays shut`() {
+        val owner = createOwner("dungeon_corridor")
+        owner.addHouseRoom("throne_room", throne)
+        owner.addHouseFurniture(throne, "throne_room_lever_space", "oak_lever")
+        owner.addHouseFurniture(throne, "throne_room_floor_space", "trapdoor_4")
+        owner.enterPortal()
+        val guest = guest(owner, owner.zone(throne).tile.add(4, 4))
+        val lever = owner.objects(throne, "oak_lever").single()
+        owner.tele(lever.tile.addY(-1))
+        tick()
+
+        owner.objectOption(lever, "Pull")
+        tick(8)
+        assertEquals(owner.zone(throne), guest.tile.zone)
+        assertEquals(0, owner.objects(throne, "throne_room_open_pitfall").size)
+        assertEquals(4, owner.objects(throne, "floor_decoration_basic_wood").size)
+    }
+
+    @Test
+    fun `Leaving the house during the trapdoor drop cancels the deferred teleport`() {
+        val owner = createOwner("oubliette")
+        owner.addHouseRoom("throne_room", throne)
+        owner.addHouseFurniture(throne, "throne_room_lever_space", "oak_lever")
+        owner.addHouseFurniture(throne, "throne_room_floor_space", "trapdoor_4")
+        owner.enterPortal()
+        val victimTile = owner.zone(throne).tile.add(4, 4)
+        val guest = guest(owner, victimTile)
+        guest["instance_logout_tile"] = exit.id
+        val lever = owner.objects(throne, "oak_lever").single()
+        owner.tele(lever.tile.addY(-1))
+        tick()
+        owner.objectOption(lever, "Pull")
+        tickIf { owner.objects(throne, "throne_room_open_pitfall").isEmpty() }
+
+        owner.leaveHouse()
+        tick(10)
+        assertFalse(guest.contains("house_owner"))
+        assertEquals(exit, guest.tile)
+        assertNull(GameObjects.findOrNull(victimTile, "throne_room_open_pitfall"))
     }
 
     @Test

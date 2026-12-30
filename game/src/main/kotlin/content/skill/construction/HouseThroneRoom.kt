@@ -27,6 +27,7 @@ import world.gregs.voidps.engine.client.variable.start
 import world.gregs.voidps.engine.client.variable.stop
 import world.gregs.voidps.engine.data.definition.Areas
 import world.gregs.voidps.engine.data.definition.Tables
+import world.gregs.voidps.engine.entity.World
 import world.gregs.voidps.engine.entity.character.areaSound
 import world.gregs.voidps.engine.entity.character.move.tele
 import world.gregs.voidps.engine.entity.character.player.Player
@@ -34,6 +35,7 @@ import world.gregs.voidps.engine.entity.character.player.Players
 import world.gregs.voidps.engine.entity.obj.GameObject
 import world.gregs.voidps.engine.entity.obj.GameObjects
 import world.gregs.voidps.engine.entity.obj.remove
+import world.gregs.voidps.engine.entity.obj.replace
 import world.gregs.voidps.engine.map.collision.random
 import world.gregs.voidps.type.Tile
 import world.gregs.voidps.type.Zone
@@ -65,7 +67,7 @@ class HouseThroneRoom : Script {
             val middle = roomZone(base, position).tile.add(3, 3)
             when (trapFloors.firstNotNullOfOrNull { owner.houseFurniture(position, it) }) {
                 "steel_cage_2" -> owner.cage(position, middle, "throne_room_steel_cage")
-                "trapdoor_4" -> drop(owner, base, position, owner.victims(middle))
+                "trapdoor_4" -> openTrapdoor(owner, base, position, middle)
                 "lesser_magic_cage" -> {
                     owner.cage(position, middle, "throne_room_magic_circle")
                     judge(owner, base, position, greater = false)
@@ -151,6 +153,51 @@ class HouseThroneRoom : Script {
             victim["house_caged"] = position
             victim.start("movement_delay", -1)
             victim.message("You've been trapped in a cage!") // TODO proper message
+        }
+    }
+
+    /**
+     * The floor decoration has no moving model. Temporarily replace each of its four tiles
+     * with the original animated pitfall scenery while the occupants play the falling sequence.
+     * https://rsprox.net/download/2858
+     */
+    private fun Player.openTrapdoor(owner: Player, base: Zone, position: Int, middle: Tile) {
+        val below = roomBelow(position)
+        if (owner.houseRoom(below) != "oubliette") {
+            message("You must build an oubliette below your throne room for the trapdoor to function.")
+            return
+        }
+        val tiles = listOf(middle, middle.addX(1), middle.addY(1), middle.add(1, 1))
+        if (tiles.any { GameObjects.findOrNull(it, "throne_room_open_pitfall") != null }) {
+            return
+        }
+        message("The trapdoor opens!")
+        for (tile in tiles) {
+            val floor = GameObjects.at(tile).firstOrNull { it.id.startsWith("floor_decoration_") } ?: continue
+            floor.replace("throne_room_open_pitfall", ticks = 7, collision = false)
+        }
+        val victims = owner.victims(middle).associateWith { it.tile }
+        if (victims.isEmpty()) {
+            return
+        }
+        for ((victim, _) in victims) {
+            victim.steps.clear()
+            victim.start("movement_delay", 6)
+            victim.anim("desert_comedy_fall", override = true)
+            victim.gfx("comedy_smoke_fall")
+        }
+        // World actions run after their scheduled tick, hence a delay of five gives six ticks.
+        World.queue("house_trapdoor_drop_${middle.id}", 5) {
+            for ((victim, source) in victims) {
+                if (Players.indexed(victim.index) !== victim || victim.houseOwner() !== owner || victim.houseBase() != base || victim.tile != source) {
+                    continue
+                }
+                if (owner["house_build_mode", false] || owner.houseRoom(below) != "oubliette") {
+                    continue
+                }
+                victim.fallIntoOubliette(owner, base, below)
+                victim.message("You fall through the trapdoor!")
+            }
         }
     }
 

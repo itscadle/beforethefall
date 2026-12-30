@@ -2541,6 +2541,10 @@ id = 13764
 [kite_shield_15]
 id = 13765
 
+# Original Desert Treasure pitfall, also used by the throne room trapdoor.
+[throne_room_open_pitfall]
+id = 6521
+
 [floor_decoration_basic_wood]
 id = 13689
 
