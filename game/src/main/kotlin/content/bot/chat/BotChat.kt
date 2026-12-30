@@ -10,6 +10,7 @@ import content.bot.chat.api.Persona
 import content.bot.chat.api.Utterance
 import content.bot.chat.process.ChatProcessor
 import content.bot.isBot
+import content.skill.construction.HousePartyChat
 import content.social.ignore.ignores
 import world.gregs.voidps.engine.Script
 import world.gregs.voidps.engine.client.update.view.Viewport.Companion.VIEW_RADIUS
@@ -68,6 +69,7 @@ class BotChat(
          * [speaker] said [text] in public chat, or sent quick chat [phrase], pick a nearby bot to reply
          */
         fun heard(speaker: Player, text: String, phrase: Int = -1) {
+            if (phrase == -1 && HousePartyChat.heard(speaker, text)) return
             if (speaker.isBot) {
                 return
             }

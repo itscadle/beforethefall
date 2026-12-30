@@ -5,6 +5,9 @@ import objectOption
 import playerOption
 import content.quest.instance
 import content.quest.joinInstance
+import content.social.chat.ChatHistory
+import world.gregs.voidps.network.client.instruction.ChatPublic
+import world.gregs.voidps.engine.entity.character.player.name
 import world.gregs.voidps.engine.entity.character.mode.combat.CombatMovement
 import content.bot.Bot
 import content.bot.BotManager
@@ -187,6 +190,9 @@ class HousePartyBotsTest : WorldTest() {
                 val ads = members.filter { it.role == "poh_advertiser" }.map { it.player }
                 assertEquals(3, ads.size)
                 assertEquals(3, ads.map { it.tile }.toSet().size)
+                val location = allocation.removePrefix("poh_hosting_")
+                val realPortal = assertNotNull(BotPohHosting.advertisingPortal(location))
+                assertTrue(ads.all { realPortal.nearestTo(it.tile).distanceTo(it.tile) >= 2 }, "Advertisers must leave the portal footprint and approach clear.")
                 assertEquals(3, ads.map { it.equipment.items.map { item -> item.id } }.toSet().size)
                 assertTrue(ads.all { it["poh_next_ad", 0] > 0 })
                 val guests = members.count { it.role == "poh_guest" && it.player.houseOwner() === host }
@@ -364,6 +370,39 @@ class HousePartyBotsTest : WorldTest() {
                 retaliated = retaliated || (guest.player.mode as? CombatMovement)?.target === human
             }
             assertTrue(retaliated, "A house fighter should retaliate against an attacking human. Human mode: ${human.mode}; bot mode: ${guest.player.mode}; human tile: ${human.tile}; bot tile: ${guest.player.tile}; human owner: ${human.houseOwner()}; bot owner: ${guest.player.houseOwner()}")
+        } finally {
+            human.leaveHouse()
+            ownerCleanup(guest)
+            ownerCleanup(host)
+        }
+    }
+
+
+    @Test
+    fun `Host acknowledges real and bot guests without replying to its own thanks`() {
+        val host = member("rimmington", "poh_host")
+        val guest = member("rimmington", "poh_guest", "thanksbot")
+        val human = createPlayer(Tables.tile("house_locations.rimmington.exit"), "thankshuman")
+        try {
+            act(host)
+            act(guest)
+            val instance = assertNotNull(host.player.instance())
+            human.joinInstance(instance)
+            human.tele(human.arrival(host.player, instance))
+            val base = assertNotNull(host.player.houseBase())
+            val chapel = roomZone(base, HousePartyLayout.chapel).tile.add(3, 3)
+            host.player.tele(chapel)
+            guest.player.tele(chapel.addX(1))
+            human.tele(chapel.addY(1))
+            assertTrue(HousePartyChat.isThanks("Ty", host.player.name))
+            assertFalse(HousePartyChat.isThanks("no thanks", host.player.name))
+            assertFalse(HousePartyChat.isThanks("yw", host.player.name))
+            val before = ChatHistory.recent(host.player.accountName).size
+            BotGameWorld().execute(guest.player, ChatPublic("ty for hosting", 0))
+            BotGameWorld().execute(human, ChatPublic("Ty", 0))
+            tick(10)
+            val replies = ChatHistory.recent(host.player.accountName).drop(before)
+            assertEquals(2, replies.size, "Both guests should receive a host acknowledgement: $replies")
         } finally {
             human.leaveHouse()
             ownerCleanup(guest)

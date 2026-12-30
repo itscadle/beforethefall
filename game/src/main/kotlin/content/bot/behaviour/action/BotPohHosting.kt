@@ -225,16 +225,19 @@ data object BotPohHosting : BotAction {
     }
 
     private fun advertise(player: Player, advertisers: List<Player>, host: Player?, location: String, world: BotWorld) {
-        val exit = Tables.tile("house_locations.$location.exit")
         val slot = advertisers.indexOf(player).coerceAtLeast(0)
-        val stands = buildList {
-            for (stand in Areas["poh_hosting_$location"]) {
-                if (isFloorFree(stand)) add(stand)
-            }
-        }.sortedWith(compareBy({ it.distanceTo(exit) }, { it.id }))
-        val tile = stands.getOrNull(slot * 3) ?: stands.getOrNull(slot) ?: return
-        if (player.tile != tile && player.mode is EmptyMode && player.steps.isEmpty()) {
-            player.walkTo(tile)
+        val previous = player.get<Tile>("poh_ad_stand")
+        val tile = if (previous != null && player["poh_ad_slot", -1] == slot) {
+            previous
+        } else {
+            val stand = advertisingStands(location).getOrNull(slot) ?: return
+            player["poh_ad_stand"] = stand
+            player["poh_ad_slot"] = slot
+            stand
+        }
+        if (player.tile != tile) {
+            if (player.mode is EmptyMode && player.steps.isEmpty()) player.walkTo(tile)
+            return
         }
         val owner = host ?: return
         if (!owner.inOwnHouse()) return
@@ -252,6 +255,31 @@ data object BotPohHosting : BotAction {
             player.anim(listOf("emote_dance", "emote_twirl", "emote_wave", "emote_cheer").random(random))
             player["poh_next_emote"] = tick + 12 + random.nextInt(35)
         }
+    }
+
+    internal fun advertisingPortal(location: String): GameObject? {
+        val exit = Tables.tile("house_locations.$location.exit")
+        return (-5..5).asSequence().flatMap { x -> (-5..5).asSequence().map { y -> exit.add(x, y) } }
+            .flatMap { GameObjects.at(it).asSequence() }.firstOrNull { it.id == "house_portal_$location" }
+    }
+
+    internal fun advertisingStands(location: String): List<Tile> {
+        val exit = Tables.tile("house_locations.$location.exit")
+        val portal = advertisingPortal(location) ?: return emptyList()
+        val eligible = Areas["poh_hosting_$location"].filter { stand ->
+            stand.distanceTo(exit) >= 2 && portal.nearestTo(stand).distanceTo(stand) >= 2 && isFloorFree(stand)
+        }.sortedWith(compareBy({ it.distanceTo(exit) }, { it.id }))
+        // Keep the three spaces visibly separated without standing in the actual portal or its approach.
+        val selected = mutableListOf<Tile>()
+        for (stand in eligible) {
+            if (selected.all { it.distanceTo(stand) >= 2 }) selected.add(stand)
+            if (selected.size == 3) return selected
+        }
+        for (stand in eligible) {
+            if (stand !in selected) selected.add(stand)
+            if (selected.size == 3) break
+        }
+        return selected
     }
 
     private fun visit(player: Player, host: Player, location: String, world: BotWorld) {
