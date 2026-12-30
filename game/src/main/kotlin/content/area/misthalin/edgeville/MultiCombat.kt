@@ -35,7 +35,7 @@ class MultiCombat : Script {
 
         exited("*") {
             val offset = instanceOffset()
-            if (inMultiCombat && !inDungeoneering && Areas.get(tile.minus(offset).zone).none { it.tags.contains("multi_combat") }) {
+            if (inMultiCombat && !inDungeoneering && !get("house_dungeon", false) && Areas.get(tile.minus(offset).zone).none { it.tags.contains("multi_combat") }) {
                 clear("in_multi_combat")
             }
         }

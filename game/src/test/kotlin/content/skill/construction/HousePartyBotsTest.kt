@@ -1,8 +1,12 @@
 package content.skill.construction
 
 import WorldTest
+import objectOption
 import content.bot.Bot
 import content.bot.BotManager
+import content.entity.player.combat.special.specialAttackEnergy
+import world.gregs.voidps.network.login.protocol.visual.update.player.EquipSlot
+import world.gregs.voidps.engine.entity.character.player.equip.equipped
 import content.bot.allocation.BotSpawns
 import content.bot.allocation.BotWeightedSpawn
 import content.bot.behaviour.BehaviourFrame
@@ -20,7 +24,9 @@ import content.skill.construction.HouseRooms.houseRoomPositions
 import org.junit.jupiter.api.Test
 import world.gregs.voidps.engine.data.SettingsReload
 import world.gregs.voidps.engine.data.definition.Tables
+import world.gregs.voidps.engine.entity.character.move.tele
 import world.gregs.voidps.engine.entity.character.player.skill.Skill
+import world.gregs.voidps.type.Direction
 import world.gregs.voidps.engine.entity.obj.GameObjects
 import world.gregs.voidps.engine.get
 import world.gregs.voidps.engine.inv.equipment
@@ -192,6 +198,138 @@ class HousePartyBotsTest : WorldTest() {
         }
     }
 
+    @Test
+    fun `All thirty two rooms connect through their native doorways and both dungeon stairs work`() {
+        for (location in listOf("rimmington", "yanille")) {
+            val host = member(location, "poh_host")
+            val guest = member(location, "poh_guest")
+            try {
+                act(host)
+                act(guest)
+                val owner = host.player
+                val base = assertNotNull(owner.houseBase())
+                val all = HousePartyLayout.rooms
+                val doors = all.associateWith { room ->
+                    val template = HouseLoader.run { owner.roomTemplate(room.id, room.position) }
+                    template.toCuboid().flatMap { GameObjects.at(it) }.filter { it.id.startsWith("door_hotspot") }
+                        .map { HouseGrid.roomSide(it.tile).rotate(room.rotation * 2) }.toSet()
+                }
+                for ((level, origin) in listOf(0 to HousePartyLayout.dungeonStairs, 1 to HouseGrid.START_ROOM, 2 to HouseGrid.roomPosition(3, 1, 2))) {
+                    val floor = all.filter { it.level == level }
+                    val start = floor.single { it.position == origin }
+                    val visited = mutableSetOf(start)
+                    val queue = ArrayDeque(listOf(start))
+                    while (queue.isNotEmpty()) {
+                        val current = queue.removeFirst()
+                        for (dir in doors.getValue(current)) {
+                            val next = floor.firstOrNull { it.x == current.x + dir.delta.x && it.y == current.y + dir.delta.y } ?: continue
+                            if (dir.inverse() in doors.getValue(next) && visited.add(next)) queue.add(next)
+                        }
+                    }
+                    assertEquals(floor.toSet(), visited, "$location floor $level unreachable rooms: ${floor - visited}")
+                }
+                // Check the native physical staircase models, not just furniture records.
+                val gardenEntrance = roomZone(base, HousePartyLayout.entrance).toCuboid().firstNotNullOf { GameObjects.findOrNull(it, "dungeon_entrance") }
+                val first = roomZone(base, HousePartyLayout.dungeonStairs).toCuboid().firstNotNullOf { GameObjects.findOrNull(it, "marble_staircase") }
+                val second = roomZone(base, HousePartyLayout.returnStairs).toCuboid().firstNotNullOf { GameObjects.findOrNull(it, "marble_staircase") }
+                val visitor = guest.player
+                // Native floor changes through the actual garden entrance and both staircase objects.
+                get<BotManager>().remove(guest)
+                visitor.tele(gardenEntrance.tile.addY(-1))
+                visitor.objectOption(gardenEntrance, "Enter")
+                tick(8)
+                assertEquals(roomZone(base, HousePartyLayout.dungeonStairs), visitor.tile.zone)
+                visitor.tele(first.tile.addY(-1))
+                visitor.objectOption(first, "Climb-up")
+                tick(8)
+                assertEquals(roomZone(base, HousePartyLayout.entrance), visitor.tile.zone)
+                visitor.tele(second.tile.addY(-1))
+                visitor.objectOption(second, "Climb-up")
+                tick(8)
+                assertEquals(roomZone(base, HousePartyLayout.returnHall), visitor.tile.zone)
+            } finally {
+                guest.player.leaveHouse()
+                ownerCleanup(host)
+            }
+        }
+    }
+
+    @Test
+    fun `Prayer visitors offer real bones at several different altar positions`() {
+        val members = mutableListOf<Bot>()
+        try {
+            val host = member("rimmington", "poh_host").also(members::add)
+            act(host)
+            repeat(60) { act(host); tick() }
+            val guests = (0..100).map { "pray$it" }.filter { it.hashCode().absoluteValue % 6 < 3 }.take(10).map { name ->
+                member("rimmington", "poh_guest", name).also(members::add).also(::act)
+            }
+            val initial = guests.associateWith { it.player.experience.get(Skill.Prayer) }
+            var most = 0
+            repeat(100) {
+                members.forEach(::act)
+                tick()
+                val offering = guests.filter { it.player.experience.get(Skill.Prayer) > initial.getValue(it) }
+                most = maxOf(most, offering.map { it.player.tile }.toSet().size)
+            }
+            assertTrue(guests.all { it.player.experience.get(Skill.Prayer) > initial.getValue(it) }, "Every visitor should continue training.")
+            assertTrue(most >= 3, "Prayer visitors should use several positions, actual $most")
+        } finally {
+            for (bot in members.reversed()) ownerCleanup(bot)
+        }
+    }
+
+    @Test
+    fun `Combat and prayer visitors use varied native armour capes and weapons`() {
+        val members = mutableListOf<Bot>()
+        try {
+            for (task in listOf(0, 3, 4)) {
+                val sample = (0..200).map { "kit${task}_$it" }.filter { it.hashCode().absoluteValue % 6 == task }.take(12).map { name ->
+                    member("rimmington", "poh_guest", name).also(members::add).also(::act).player
+                }
+                assertTrue(sample.map { it.equipped(EquipSlot.Chest).id }.toSet().size >= 5)
+                assertTrue(sample.map { it.equipped(EquipSlot.Cape).id }.toSet().size >= 4)
+                assertTrue(sample.all { it.equipped(EquipSlot.Cape).isNotEmpty() })
+                if (task >= 3) {
+                    assertTrue(sample.map { it.equipped(EquipSlot.Weapon).id }.toSet().size >= 4)
+                    assertTrue(sample.all { it.get<String>("poh_spec_weapon") != null })
+                }
+            }
+        } finally {
+            members.forEach(::ownerCleanup)
+        }
+    }
+
+    @Test
+    fun `Fighters swap to native special attack weapons and spend real special energy`() {
+        val members = mutableListOf<Bot>()
+        try {
+            val host = member("rimmington", "poh_host").also(members::add)
+            act(host)
+            repeat(50) { act(host); tick() }
+            val guests = (0..200).map { "spec$it" }.filter { it.hashCode().absoluteValue % 6 == 3 }.take(3).map { name ->
+                member("rimmington", "poh_guest", name).also(members::add).also(::act).player
+            }
+            guests.forEach { it.specialAttackEnergy = 1000 }
+            var switched = false
+            var spent = false
+            repeat(150) {
+                members.forEach(::act)
+                tick()
+                switched = switched || guests.any { it.equipped(EquipSlot.Weapon).id == it.get<String>("poh_spec_weapon") }
+                spent = spent || guests.any { it.specialAttackEnergy < 1000 }
+            }
+            assertTrue(switched, "A combat visitor must really equip its special weapon.")
+            assertTrue(spent, "Native combat must consume special energy.")
+        } finally {
+            members.reversed().forEach(::ownerCleanup)
+        }
+    }
+
+    private fun ownerCleanup(bot: Bot) {
+        bot.player.leaveHouse()
+        get<BotManager>().remove(bot)
+    }
     private fun member(location: String, role: String, name: String = "${location.take(3)}_${role.removePrefix("poh_")}"): Bot {
         val player = createPlayer(Tables.tile("house_locations.$location.exit"), name)
         val bot = Bot(player)

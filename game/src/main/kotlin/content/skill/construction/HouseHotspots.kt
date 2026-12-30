@@ -1,5 +1,6 @@
 package content.skill.construction
 
+import content.skill.construction.HouseRooms.houseRoom
 import world.gregs.voidps.engine.data.definition.Rows
 import world.gregs.voidps.engine.data.definition.Tables
 import world.gregs.voidps.engine.entity.character.player.Player
@@ -26,10 +27,14 @@ object HouseHotspots {
         return row.stringOrNull("group") ?: obj.id
     }
 
+    /** Several 634 house styles use the quest-hall stair model hotspot in the dungeon stairs template. */
+    fun Player.canonicalHouseHotspot(position: Int, hotspot: String): String =
+        if (hotspot == "quest_hall_stair_space" && houseRoom(position) == "dungeon_stairs") "skill_hall_stair_space" else hotspot
+
     fun Player.houseFurniture(position: Int, hotspot: String): String? {
         val rooms = houseFurnitureRooms
         val hotspots = houseFurnitureHotspots
-        val index = rooms.indices.firstOrNull { rooms[it] == position && hotspots[it] == hotspot } ?: return null
+        val index = rooms.indices.firstOrNull { rooms[it] == position && canonicalHouseHotspot(position, hotspots[it]) == canonicalHouseHotspot(position, hotspot) } ?: return null
         return houseFurnitureIds[index]
     }
 
@@ -44,7 +49,7 @@ object HouseHotspots {
 
     fun Player.addHouseFurniture(position: Int, hotspot: String, id: String) {
         set("house_furniture_rooms", houseFurnitureRooms + position)
-        set("house_furniture_hotspots", houseFurnitureHotspots + hotspot)
+        set("house_furniture_hotspots", houseFurnitureHotspots + canonicalHouseHotspot(position, hotspot))
         set("house_furniture_ids", houseFurnitureIds + id)
     }
 
@@ -55,7 +60,7 @@ object HouseHotspots {
         val rooms = houseFurnitureRooms
         val hotspots = houseFurnitureHotspots
         val ids = houseFurnitureIds
-        return rooms.indices.filter { rooms[it] == position && (hotspot == null || hotspots[it] == hotspot) }
+        return rooms.indices.filter { rooms[it] == position && (hotspot == null || canonicalHouseHotspot(position, hotspots[it]) == canonicalHouseHotspot(position, hotspot)) }
             .flatMap { Tables.itemListOrNull("house_furniture.${ids[it]}.returns") ?: emptyList() }
     }
 
@@ -65,7 +70,7 @@ object HouseHotspots {
     fun Player.removeHouseFurniture(position: Int, hotspot: String? = null) {
         val rooms = houseFurnitureRooms
         val hotspots = houseFurnitureHotspots
-        val keep = rooms.indices.filter { rooms[it] != position || (hotspot != null && hotspots[it] != hotspot) }
+        val keep = rooms.indices.filter { rooms[it] != position || (hotspot != null && canonicalHouseHotspot(position, hotspots[it]) != canonicalHouseHotspot(position, hotspot)) }
         val ids = houseFurnitureIds
         // Statues which are removed have to be started again, but are kept when it's their whole room which is removed
         // https://youtu.be/NU0SQKrqsVQ?t=18

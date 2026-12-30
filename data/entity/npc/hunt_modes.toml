@@ -26,6 +26,16 @@ check_not_combat_self = true
 check_not_busy = false
 check_afk = false
 
+# House challenge monsters can attack together in the same multicombat dungeon.
+[poh_guard]
+type = "player"
+check_visual = "line_of_sight"
+check_not_too_strong = false
+check_not_combat = false
+check_not_combat_self = true
+check_not_busy = false
+check_afk = false
+
 ## All players that aren't busy
 [not_busy]
 type = "player"

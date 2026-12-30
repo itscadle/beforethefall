@@ -10,6 +10,7 @@ import content.skill.construction.HouseGrid.roomSide
 import content.skill.construction.HouseGrid.roomX
 import content.skill.construction.HouseGrid.roomY
 import content.skill.construction.HouseGrid.roomZone
+import content.skill.construction.HouseHotspots.canonicalHouseHotspot
 import content.skill.construction.HouseHotspots.hotspot
 import content.skill.construction.HouseHotspots.houseFurniture
 import content.skill.construction.HouseHotspots.houseFurnitureHotspots
@@ -284,7 +285,7 @@ object HouseLoader {
         val portal = hotspot.startsWith("portal_chamber_portal_space")
         val god = if (Tables.bool("house_furniture.$furniture.icon")) objects.size / gods.size * chapelGod(position) else 0
         for (tile in zone.toCuboid()) {
-            val spaces = GameObjects.at(tile).filter { hotspot(it) == hotspot }
+            val spaces = GameObjects.at(tile).filter { obj -> hotspot(obj)?.let { canonicalHouseHotspot(position, it) } == canonicalHouseHotspot(position, hotspot) }
             val anchored = anchors == null || spaces.any { piece(it) in anchors }
             for (obj in spaces) {
                 val piece = piece(obj)

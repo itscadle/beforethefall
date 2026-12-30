@@ -8,7 +8,9 @@ import content.skill.construction.HouseGrid.roomZone
 import content.skill.construction.HouseHotspots.houseFurnitureIds
 import content.skill.construction.HouseHotspots.houseFurnitureRooms
 import world.gregs.voidps.engine.Script
+import world.gregs.voidps.engine.client.instruction.handle.interactPlayer
 import world.gregs.voidps.engine.client.message
+import world.gregs.voidps.engine.data.Settings
 import world.gregs.voidps.engine.data.definition.Tables
 import world.gregs.voidps.engine.entity.character.npc.NPC
 import world.gregs.voidps.engine.entity.character.npc.NPCs
@@ -29,6 +31,15 @@ class HouseChallenge : Script {
         moved {
             if (contains("house_owner") || contains("house_dungeon")) {
                 updateDungeon()
+            }
+        }
+
+        huntPlayer(mode = "poh_guard") { target ->
+            val owner = target.houseOwner() ?: return@huntPlayer
+            if (Settings["world.npcs.aggression", true] && owner.accountName == get<String>("house_owner") &&
+                owner.get("house_challenge_mode", false) && target.get("house_dungeon", false)
+            ) {
+                interactPlayer(target, "Attack")
             }
         }
 
@@ -81,6 +92,7 @@ class HouseChallenge : Script {
                     guard["house_owner"] = accountName
                     guard["house_room"] = position
                     guard["in_multi_combat"] = true
+                    guard.huntMode = "poh_guard"
                     guards.add(guard)
                 }
                 for (door in get<List<GameObject>>("house_pit_doors_$position") ?: emptyList()) {

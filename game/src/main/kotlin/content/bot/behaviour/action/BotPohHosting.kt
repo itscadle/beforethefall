@@ -31,7 +31,10 @@ import world.gregs.voidps.engine.data.definition.Areas
 import world.gregs.voidps.engine.data.definition.InterfaceDefinitions
 import world.gregs.voidps.engine.data.definition.ItemDefinitions
 import world.gregs.voidps.engine.data.definition.Tables
+import content.entity.player.combat.special.specialAttack
 import world.gregs.voidps.engine.entity.character.mode.EmptyMode
+import world.gregs.voidps.engine.entity.character.mode.combat.CombatMovement
+import world.gregs.voidps.engine.entity.character.player.equip.equipped
 import world.gregs.voidps.engine.entity.character.move.tele
 import world.gregs.voidps.engine.entity.character.player.Player
 import world.gregs.voidps.engine.entity.character.player.Players
@@ -51,6 +54,7 @@ import world.gregs.voidps.network.client.instruction.InteractInterfaceObject
 import world.gregs.voidps.network.client.instruction.InteractObject
 import world.gregs.voidps.network.client.instruction.InteractPlayer
 import world.gregs.voidps.network.login.protocol.visual.update.player.EquipSlot
+import world.gregs.voidps.type.Tile
 import world.gregs.voidps.type.random
 import kotlin.math.absoluteValue
 
@@ -70,7 +74,10 @@ data object BotPohHosting : BotAction {
         when (bot.role) {
             "poh_host" -> host(player, location, world)
             "poh_advertiser" -> advertise(player, peers.filter { it.role == "poh_advertiser" }.map { it.player }, host, location, world)
-            "poh_guest" -> if (host != null) visit(player, host, location, world)
+            "poh_guest" -> if (host != null) {
+                maybeSpecial(bot, world, frame)
+                visit(player, host, location, world)
+            }
         }
         return BehaviourState.Running
     }
@@ -83,7 +90,7 @@ data object BotPohHosting : BotAction {
         val combat = if (host) {
             99
         } else if (guest) {
-            60 + seed % 40
+            70 + seed % 30
         } else {
             15 + seed % 85
         }
@@ -110,12 +117,32 @@ data object BotPohHosting : BotAction {
         val outfit = when {
             host -> HOST_OUTFIT
             advertiser -> SOCIAL_OUTFITS[(slot + if (bot.allocation == "poh_hosting_yanille") 0 else 3) % SOCIAL_OUTFITS.size]
-            seed % 6 >= 3 -> COMBAT_OUTFITS[seed % COMBAT_OUTFITS.size]
-            else -> SOCIAL_OUTFITS[seed % SOCIAL_OUTFITS.size]
+            seed % 6 >= 3 -> COMBAT_OUTFITS[(seed / 6) % COMBAT_OUTFITS.size]
+            else -> SOCIAL_OUTFITS[(seed / 6) % SOCIAL_OUTFITS.size]
         }
         player.equipment.transaction {
             for ((slot, id) in outfit) {
                 if (ItemDefinitions.getOrNull(id) != null) set(slot.index, Item(id))
+            }
+            if (!host) {
+                val choices = when {
+                    combat >= 90 -> CAPES + listOf("fire_cape", "fire_cape", "fire_cape")
+                    combat >= 50 -> CAPES
+                    else -> LOW_LEVEL_CAPES
+                }
+                val cape = choices[(seed / 6 / 3) % choices.size]
+                if (ItemDefinitions.getOrNull(cape) != null) set(EquipSlot.Cape.index, Item(cape))
+            }
+        }
+        if (guest && seed % 6 >= 3) {
+            val main = outfit[EquipSlot.Weapon]
+            val (special, energy) = SPECIAL_WEAPONS[(seed / 6 / COMBAT_OUTFITS.size) % SPECIAL_WEAPONS.size]
+            if (main != null && ItemDefinitions.getOrNull(special) != null) {
+                val spec = if (combat < 75 && special == "armadyl_godsword") "dragon_dagger_p++" else special
+                player.inventory.add(spec)
+                player["poh_main_weapon"] = main
+                player["poh_spec_weapon"] = spec
+                player["poh_spec_energy"] = if (spec == special) energy else 250
             }
         }
         player["trade_filter"] = "off"
@@ -232,6 +259,7 @@ data object BotPohHosting : BotAction {
             val instance = host.instance() ?: return
             if (task < 3 && player.inventory.count("dragon_bones") == 0) player.inventory.add("dragon_bones", 28)
             player["poh_trap_visit"] = false
+            player["poh_prayer_walk_attempts"] = 0
             player["instance_logout"] = true
             player.joinInstance(instance)
             player.tele(player.arrival(host, instance))
@@ -259,6 +287,17 @@ data object BotPohHosting : BotAction {
         if (task < 3) {
             val altar = objects(base, HousePartyLayout.chapel).firstOrNull { it.id.startsWith("prayer_altar_gilded") } ?: return
             if (altarBonus(altar) != 3.5) return
+            // Native interaction pathfinding chooses the nearest side; distribute visitors
+            // among the usable orthogonal perimeter tiles instead of converging on one.
+            val stands = prayerStands(altar)
+            if (stands.isNotEmpty()) {
+                val stand = stands[(player.accountName.hashCode().absoluteValue / 6) % stands.size]
+                if (player.tile != stand && player["poh_prayer_walk_attempts", 0] < 2) {
+                    player.inc("poh_prayer_walk_attempts")
+                    player.walkTo(stand)
+                    return
+                }
+            }
             val slot = player.inventory.indexOf("dragon_bones")
             if (slot >= 0) world.execute(player, InteractInterfaceObject(altar.intId, altar.x, altar.y, 149, 0, player.inventory[slot].def.id, slot))
             return
@@ -291,6 +330,17 @@ data object BotPohHosting : BotAction {
             return
         }
         val position = if (dungeon) HousePartyLayout.dungeonRing else HousePartyLayout.groundRing
+        val ringZone = roomZone(base, position)
+        // A guest who escaped the cage still has to unlock ordinary dungeon doors.
+        if (dungeon && player.tile.zone != ringZone) {
+            val blockedDoor = player.tile.zone.toCuboid().flatMap { GameObjects.at(it) }
+                .filter { it.id.startsWith("poh_dungeon_") && it.id.endsWith("_closed") }
+                .minByOrNull { it.tile.distanceTo(ringZone.tile.add(3, 3)) }
+            if (blockedDoor != null && player.tile.distanceTo(blockedDoor.tile) <= 7) {
+                interact(player, blockedDoor, if (player.accountName.hashCode().absoluteValue / 6 % 2 == 0) "Force" else "Pick-lock", world)
+                return
+            }
+        }
         val ring = objects(base, position).filter { it.id == "combat_ring" }
         if (player["house_ring", ""] != "combat") {
             ring.minByOrNull { it.tile.distanceTo(player.tile) }?.let { interact(player, it, "Climb-over", world) }
@@ -307,9 +357,28 @@ data object BotPohHosting : BotAction {
                 it["house_ring", ""] == "combat" &&
                 !it.dead &&
                 Target.attackable(player, it, message = false)
-        }.minByOrNull { it.tile.distanceTo(player.tile) } ?: return
+        }.minWithOrNull(compareBy({ it.tile == player.tile }, { it.tile.distanceTo(player.tile) })) ?: return
         world.execute(player, InteractPlayer(target.index, attack))
     }
+
+    private fun maybeSpecial(bot: Bot, world: BotWorld, frame: BehaviourFrame) {
+        val player = bot.player
+        val spec = player.get<String>("poh_spec_weapon") ?: return
+        val main = player.get<String>("poh_main_weapon") ?: return
+        val fight = player.mode as? CombatMovement ?: return
+        if (player["house_ring", ""] != "combat" || fight.target !is Player || fight.target.dead) return
+        val worn = player.equipped(EquipSlot.Weapon).id
+        if (player.specialAttack || worn == spec || (fight.started && GameLoop.tick >= player["poh_next_spec", 0])) {
+            BotSpecAttack(spec, main, player["poh_spec_energy", 250]).update(bot, world, frame)
+            if (player.specialAttack) player["poh_next_spec"] = GameLoop.tick + 10 + random.nextInt(15)
+        }
+    }
+
+    private fun prayerStands(altar: GameObject): List<Tile> =
+        altar.tile.zone.toCuboid().filter { tile ->
+            val edge = altar.nearestTo(tile)
+            isFloorFree(tile) && (kotlin.math.abs(edge.x - tile.x) + kotlin.math.abs(edge.y - tile.y) == 1)
+        }.sortedBy { it.id }
 
     private fun objects(base: world.gregs.voidps.type.Zone, position: Int): List<GameObject> = roomZone(base, position).toCuboid().flatMap { GameObjects.at(it) }
 
@@ -332,10 +401,25 @@ data object BotPohHosting : BotAction {
         mapOf(EquipSlot.Hat to "iron_full_helm", EquipSlot.Chest to "iron_platebody", EquipSlot.Legs to "iron_platelegs"),
         mapOf(EquipSlot.Hat to "red_partyhat", EquipSlot.Chest to "monks_robe_top", EquipSlot.Legs to "black_dhide_chaps"),
         mapOf(EquipSlot.Hat to "helm_of_neitiznot", EquipSlot.Chest to "rune_platebody", EquipSlot.Legs to "rune_platelegs", EquipSlot.Weapon to "dragon_scimitar"),
+        mapOf(EquipSlot.Hat to "red_partyhat", EquipSlot.Chest to "gilded_platebody", EquipSlot.Legs to "gilded_platelegs", EquipSlot.Cape to "construction_cape_t"),
+        mapOf(EquipSlot.Hat to "berserker_helm", EquipSlot.Chest to "proselyte_hauberk", EquipSlot.Legs to "proselyte_cuisse"),
+        mapOf(EquipSlot.Hat to "torags_helm", EquipSlot.Chest to "torags_platebody", EquipSlot.Legs to "torags_platelegs"),
+        mapOf(EquipSlot.Hat to "purple_partyhat", EquipSlot.Chest to "granite_body", EquipSlot.Legs to "granite_legs"),
+        mapOf(EquipSlot.Hat to "white_partyhat", EquipSlot.Chest to "monks_robe_top", EquipSlot.Legs to "monks_robe_bottom", EquipSlot.Cape to "construction_cape"),
+        mapOf(EquipSlot.Hat to "guthans_helm", EquipSlot.Chest to "guthans_platebody", EquipSlot.Legs to "guthans_chainskirt"),
     )
     private val COMBAT_OUTFITS = listOf(
         mapOf(EquipSlot.Hat to "rune_full_helm", EquipSlot.Chest to "rune_platebody", EquipSlot.Legs to "rune_platelegs", EquipSlot.Weapon to "rune_scimitar"),
         mapOf(EquipSlot.Hat to "helm_of_neitiznot", EquipSlot.Chest to "dragon_chainbody", EquipSlot.Legs to "dragon_platelegs", EquipSlot.Weapon to "dragon_scimitar"),
         mapOf(EquipSlot.Hat to "berserker_helm", EquipSlot.Chest to "rune_platebody", EquipSlot.Legs to "rune_platelegs", EquipSlot.Weapon to "dragon_longsword"),
+        mapOf(EquipSlot.Hat to "torags_helm", EquipSlot.Chest to "torags_platebody", EquipSlot.Legs to "torags_platelegs", EquipSlot.Weapon to "abyssal_whip"),
+        mapOf(EquipSlot.Hat to "veracs_helm", EquipSlot.Chest to "veracs_brassard", EquipSlot.Legs to "veracs_plateskirt", EquipSlot.Weapon to "saradomin_sword"),
+        mapOf(EquipSlot.Hat to "helm_of_neitiznot", EquipSlot.Chest to "bandos_chestplate", EquipSlot.Legs to "bandos_tassets", EquipSlot.Weapon to "abyssal_whip"),
+        mapOf(EquipSlot.Hat to "guthans_helm", EquipSlot.Chest to "guthans_platebody", EquipSlot.Legs to "guthans_chainskirt", EquipSlot.Weapon to "dragon_mace"),
+        mapOf(EquipSlot.Hat to "rune_full_helm", EquipSlot.Chest to "granite_body", EquipSlot.Legs to "granite_legs", EquipSlot.Weapon to "rune_2h_sword"),
+        mapOf(EquipSlot.Hat to "berserker_helm", EquipSlot.Chest to "proselyte_hauberk", EquipSlot.Legs to "proselyte_cuisse", EquipSlot.Weapon to "dragon_battleaxe"),
     )
+    private val LOW_LEVEL_CAPES = listOf("red_cape", "blue_cape", "team_1_cape", "team_8_cape", "diving_apparatus", "avas_attractor")
+    private val CAPES = LOW_LEVEL_CAPES + listOf("avas_accumulator", "obsidian_cape", "cape_of_legends", "guthix_cape", "team_25_cape")
+    private val SPECIAL_WEAPONS = listOf("dragon_dagger_p++" to 250, "dragon_claws" to 500, "armadyl_godsword" to 500, "dragon_mace" to 250, "granite_maul" to 500)
 }

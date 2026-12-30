@@ -30,6 +30,8 @@ import world.gregs.voidps.engine.client.ui.hasOpen
 import world.gregs.voidps.engine.data.definition.AnimationDefinitions
 import world.gregs.voidps.engine.data.definition.RenderEmoteDefinitions
 import world.gregs.voidps.engine.data.definition.Tables
+import world.gregs.voidps.engine.entity.character.mode.combat.CombatMovement
+import world.gregs.voidps.engine.entity.character.mode.interact.Interact
 import world.gregs.voidps.engine.entity.character.move.tele
 import world.gregs.voidps.engine.entity.character.npc.NPC
 import world.gregs.voidps.engine.entity.character.npc.NPCs
@@ -193,6 +195,33 @@ class HouseDungeonTest : WorldTest() {
         tick(2)
         assertFalse(guest["in_pvp", false])
         assertFalse(guest.contains("in_multi_combat"))
+    }
+
+    @Test
+    fun `Several house guards acquire and attack one visitor in multicombat`() {
+        val owner = createOwner("dungeon_stairs", "dungeon_guard_space" to "skeleton_guard", "dungeon_guard_space_2" to "guard_dog")
+        owner.enterPortal()
+        val guests = guest(owner, owner.zone(below).tile.add(3, 3))
+        guests["god_mode"] = true
+        tick()
+        owner.startChallenge(pvp = true)
+        tick()
+        val monsters = guards("poh_skeleton") + guards("poh_guard_dog")
+        assertEquals(2, monsters.size)
+        monsters.forEach { it.huntCounter = 0 }
+        var simultaneous = false
+        repeat(12) {
+            tick()
+            simultaneous = simultaneous || monsters.all { npc ->
+                when (val mode = npc.mode) {
+                    is CombatMovement -> mode.target === guests
+                    is Interact -> mode.target === guests
+                    else -> false
+                }
+            }
+        }
+        assertTrue(guests.contains("in_multi_combat"), "Guest at ${guests.tile}, owner=${guests["house_owner", ""]}, hp=${guests.levels.get(Skill.Constitution)}")
+        assertTrue(simultaneous, "Both native guards must engage the same dungeon guest: ${monsters.map { it.mode }}")
     }
 
     @Test
