@@ -112,6 +112,20 @@ object NPCs :
             logger.warn { "Unable to remove npc $npc." }
             return false
         }
+        // A spawn requested this tick may be cancelled before it is registered.
+        // Removal runs before spawning, so queuing its index would otherwise
+        // silently leave the pending NPC alive (or remove a different NPC).
+        if (indexed(npc.index) !== npc) {
+            for (i in 0 until spawnIndex) {
+                if (spawnQueue[i] === npc) {
+                    spawnQueue[i] = null
+                    npc.hide = true
+                    npc.index = -1
+                    return true
+                }
+            }
+            return false
+        }
         if (removeIndex < removeQueue.size) {
             npc.hide = true
             removeQueue[removeIndex++] = npc.index

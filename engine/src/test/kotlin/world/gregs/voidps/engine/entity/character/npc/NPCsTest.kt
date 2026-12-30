@@ -42,6 +42,19 @@ class NPCsTest {
     }
 
     @Test
+    fun `Removing a pending NPC cancels it before any spawn`() {
+        val ghost = NPCs.add("test", Tile(1))
+        val index = ghost.index
+        val other = NPCs.add("test", Tile(2))
+        assertTrue(NPCs.remove(ghost))
+        NPCs.run()
+        assertNull(NPCs.indexed(index))
+        assertEquals(-1, ghost.index)
+        assertEquals(other, NPCs.indexed(other.index))
+        assertEquals(1, NPCs.size)
+    }
+
+    @Test
     fun `Remove character from list`() {
         val npc = NPCs.add("test", Tile(1))
         NPCs.run()

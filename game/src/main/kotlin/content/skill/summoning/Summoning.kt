@@ -45,13 +45,24 @@ val Character?.isFamiliar: Boolean
 
 var Player.follower: NPC?
     get() {
-        val index = get("follower_index", -1)
-        return NPCs.indexed(index)
+        val followerIndex = get("follower_index", -1)
+        if (followerIndex < 0) return null
+        // The native NPC add queue registers its index on the next world tick. Keep the
+        // exact transient reference as soon as it is created, not a reusable slot alone.
+        val npc = get<NPC>("follower_npc") ?: NPCs.indexed(followerIndex) ?: return null
+        return npc.takeIf { it.index == followerIndex && it.ownerIndex == index && it.get<String>("owner") == accountName }
     }
     set(value) {
         if (value != null) {
+            value.ownerIndex = index
+            value["owner"] = accountName
+            set("follower_npc", value)
             set("follower_index", value.index)
             set("follower_id", value.id)
+        } else {
+            clear("follower_npc")
+            clear("follower_index")
+            clear("follower_id")
         }
     }
 
@@ -62,27 +73,32 @@ var Player.follower: NPC?
  * @param restart A boolean used to tell if this familiar is being summoned at login. If set to false will start a new
  * familiar timer
  */
-fun Player.summonFamiliar(familiar: NPCDefinition, restart: Boolean) {
+fun Player.summonFamiliar(familiar: NPCDefinition, restart: Boolean): Boolean {
     if (follower != null || pet != null) {
         message("You already have a follower.")
-        return
+        return false
     }
 
     val familiarNpc = NPCs.add(familiar.stringId, tile)
+    if (familiarNpc.index < 0) return false
+    // Reserve ownership before the delayed animation: a second pouch or logout in
+    // the next two ticks must not create an untracked, orphaned familiar.
+    follower = familiarNpc
     familiarNpc.mode = Follow(familiarNpc, this)
+    set("follower_details_name", EnumDefinitions.get("summoning_familiar_ids").getKey(familiar.id))
+    set("follower_details_chathead", familiar.id)
+    if (!restart) {
+        timers.start("familiar_timer")
+        timers.start("summoning_drain")
+    }
     queue("summon_familiar", 2) {
-        follower = familiarNpc
-        familiarNpc.ownerIndex = index
+        if (follower !== familiarNpc || NPCs.indexed(familiarNpc.index) !== familiarNpc) return@queue
         familiarNpc.anim("${familiarNpc.id.removeSuffix("_familiar")}_spawn")
         familiarNpc.gfx("summon_familiar_size_${familiarNpc.size}")
         // Tells the cast button on familiar_details how many points this familiar's special costs.
         set("summoning_special_points_needed", followerScrollId()?.let { ItemDefinitions.get(it)["special_points", 0] } ?: 0)
         updateFamiliarPvpForm()
         updateFamiliarInterface()
-        if (!restart) {
-            timers.start("familiar_timer")
-            timers.start("summoning_drain")
-        }
         if (get<DropTables>().get("forage_${familiarNpc.id.removeSuffix("_familiar")}") != null) {
             timers.start("forage")
         }
@@ -90,6 +106,7 @@ fun Player.summonFamiliar(familiar: NPCDefinition, restart: Boolean) {
             timers.start("familiar_heal")
         }
     }
+    return true
 }
 
 /**
@@ -175,6 +192,7 @@ fun Player.confirmFollowerLeftClickOptions() {
  */
 fun Player.callFollower() {
     val follower = follower ?: return
+    if (NPCs.indexed(follower.index) !== follower) return
     val steps: StepValidator = get()
     var target: Tile? = null
     for (tile in tile.spiral(follower.size)) {
@@ -371,7 +389,7 @@ class Summoning : Script {
                 message("The spirit in this pouch is too big to summon here. You will need to move to a larger area.")
                 return@itemOption
             }
-            summonFamiliar(familiar, false)
+            if (!summonFamiliar(familiar, false)) return@itemOption
             if (familiar["summoning_beast_of_burden_capacity", 0] > 0) {
                 message("Note: anything your familiar is carrying when it disappears will be placed on the floor.")
             }
@@ -489,6 +507,15 @@ class Summoning : Script {
             timers.restart("familiar_timer")
             timers.restart("summoning_drain")
             summonFamiliar(familiarDef, true)
+        }
+
+        // The summon animation queue may never run on a quick logout. Remove the
+        // exact owned familiar even before its spawn tick; keep persistent time and
+        // stored items so the normal login path can recreate it.
+        playerDespawn {
+            val familiar = follower?.takeIf { it.isFamiliar } ?: return@playerDespawn
+            NPCs.remove(familiar)
+            follower = null
         }
 
         npcDeath("*_familiar") { death ->
