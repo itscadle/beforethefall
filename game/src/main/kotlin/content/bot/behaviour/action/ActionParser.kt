@@ -362,6 +362,10 @@ sealed class ActionParser {
         override fun parse(map: Map<String, Any>) = BotBarbarianAssault
     }
 
+    object PohHostingParser : ActionParser() {
+        override fun parse(map: Map<String, Any>) = BotPohHosting
+    }
+
     object FightNexParser : ActionParser() {
         override fun parse(map: Map<String, Any>) = BotFightNex
     }
@@ -432,6 +436,7 @@ sealed class ActionParser {
             "pickup_ammo" to PickupAmmoParser,
             "barbarian_assault" to BarbarianAssaultParser,
             "fight_nex" to FightNexParser,
+            "poh_hosting" to PohHostingParser,
         )
     }
 }

@@ -109,16 +109,7 @@ class HouseThroneRoom : Script {
         }
     }
 
-    private fun Player.challenge(lever: GameObject, pvp: Boolean) {
-        pull(lever)
-        startChallenge(pvp)
-        announce(if (pvp) "PvP Challenge mode is on." else "Challenge mode is on.")
-        val treasure = get("house_treasure", 0)
-        if (treasure > 0) {
-            // https://rsprox.net/download/2904
-            announce("Treasure: Coins x ${treasure.toDigitGroupString()}")
-        }
-    }
+    private fun Player.challenge(lever: GameObject, pvp: Boolean) = activateChallenge(lever, pvp)
 
     private fun Player.pull(lever: GameObject) {
         face(lever)
@@ -275,6 +266,21 @@ class HouseThroneRoom : Script {
     }
 
     companion object {
+        /** Shared by the player's lever dialogue and native house-hosting bots. */
+        fun Player.activateChallenge(lever: GameObject, pvp: Boolean) {
+            if (!inOwnHouse() || get("house_build_mode", false)) return
+            face(lever)
+            anim("pull_throne_room_lever")
+            lever.anim("throne_room_lever_pulled")
+            startChallenge(pvp)
+            announce(if (pvp) "PvP Challenge mode is on." else "Challenge mode is on.")
+            val treasure = get("house_treasure", 0)
+            if (treasure > 0) {
+                // https://rsprox.net/download/2904
+                announce("Treasure: Coins x ${treasure.toDigitGroupString()}")
+            }
+        }
+
         /**
          * Lets everyone out of the cages in this players throne rooms, before the house is left or changed
          */

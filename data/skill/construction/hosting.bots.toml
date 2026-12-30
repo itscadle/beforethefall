@@ -1,0 +1,8 @@
+[poh_hosting]
+timeout = 100000
+requires = [
+    { any = [{ variable = { id = "bot_allocation", equals = "poh_hosting_yanille", default = "" } }, { variable = { id = "bot_allocation", equals = "poh_hosting_rimmington", default = "" } }] },
+]
+actions = [
+    { poh_hosting = {} },
+]

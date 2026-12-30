@@ -65,3 +65,26 @@ fill_areas = ["zaros_chamber", "nex_chamber"]
 refill = true
 restock_areas = ["zaros_chamber"]
 roles = ["bot_roles.nex_ranger"]
+
+# Optional, independently staffed houses using the normal bot allocator.
+[.poh_hosting_yanille]
+mode = "weighted"
+count = 54
+count_setting = "bots.poh.yanille.count"
+enabled_setting = "bots.poh.enabled"
+spawn_seconds = 1
+spawn_areas = ["poh_hosting_yanille"]
+refill = true
+restock_on_death = false
+roles = ["bot_roles.poh_host", "bot_roles.poh_advertiser", "bot_roles.poh_guest"]
+
+[.poh_hosting_rimmington]
+mode = "weighted"
+count = 54
+count_setting = "bots.poh.rimmington.count"
+enabled_setting = "bots.poh.enabled"
+spawn_seconds = 1
+spawn_areas = ["poh_hosting_rimmington"]
+refill = true
+restock_on_death = false
+roles = ["bot_roles.poh_host", "bot_roles.poh_advertiser", "bot_roles.poh_guest"]

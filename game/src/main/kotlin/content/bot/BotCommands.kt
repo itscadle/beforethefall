@@ -100,7 +100,10 @@ class BotCommands(
         // Minigame roles use the existing native bot account and activity system.
         worldTimerStart("bot_allocations") { TimeUnit.SECONDS.toTicks(1) }
         worldTimerTick("bot_allocations") {
-            val next = requests.entries.firstOrNull { it.value > 0 } ?: return@worldTimerTick Timer.CANCEL
+            // Allocate a new role only after the previous native login for that allocation is visible.
+            // Otherwise weighted min/max roles can be duplicated during asynchronous account creation.
+            val next = requests.entries.firstOrNull { it.value > 0 && (connecting[it.key] ?: 0) == 0 }
+                ?: return@worldTimerTick if (requests.values.any { it > 0 }) Timer.CONTINUE else Timer.CANCEL
             val allocation = BotSpawns.getOrNull(next.key)
             if (allocation == null) {
                 requests.remove(next.key)
@@ -506,6 +509,7 @@ class BotCommands(
                 val player = Player(tile = spawn, accountName = name)
                 val bot = player.initBot()
                 bot.allocation = allocation.id
+                player["bot_allocation"] = allocation.id
                 bot.standIn = allocation.config.fillAreas.isNotEmpty()
                 loader.connect(player, DummyClient(), viewport = Settings["development.bots.live", false])
                 if (Players.findByAccount(name) !== player) return@launch

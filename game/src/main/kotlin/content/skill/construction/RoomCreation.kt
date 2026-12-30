@@ -282,7 +282,7 @@ class RoomCreation(val dynamicZones: DynamicZones) : Script {
                 message("That room can only be built underground.")
                 return false
             }
-            if (!dungeon && roomLevel(position) == DUNGEON_LEVEL) {
+            if (!dungeon && room != "combat_room" && roomLevel(position) == DUNGEON_LEVEL) {
                 message("That room can't be built underground.") // TODO proper messages
                 return false
             }

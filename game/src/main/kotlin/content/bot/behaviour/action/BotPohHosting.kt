@@ -1,0 +1,341 @@
+package content.bot.behaviour.action
+
+import content.bot.Bot
+import content.bot.BotManager
+import content.bot.behaviour.BehaviourFrame
+import content.bot.behaviour.BehaviourState
+import content.bot.behaviour.BotWorld
+import content.bot.behaviour.Reason
+import content.bot.bot
+import content.bot.isBot
+import content.entity.combat.Target
+import content.quest.instance
+import content.quest.joinInstance
+import content.skill.construction.House.Companion.arrival
+import content.skill.construction.House.Companion.createHouse
+import content.skill.construction.House.Companion.houseBase
+import content.skill.construction.House.Companion.houseOwner
+import content.skill.construction.House.Companion.inOwnHouse
+import content.skill.construction.House.Companion.isFloorFree
+import content.skill.construction.House.Companion.leaveHouse
+import content.skill.construction.House.Companion.openHouseDoor
+import content.skill.construction.HouseFurniture.Companion.altarBonus
+import content.skill.construction.HouseGrid.roomZone
+import content.skill.construction.HousePartyBots
+import content.skill.construction.HousePartyLayout
+import content.skill.construction.HouseThroneRoom.Companion.activateChallenge
+import world.gregs.voidps.engine.GameLoop
+import world.gregs.voidps.engine.Script
+import world.gregs.voidps.engine.client.ui.hasOpen
+import world.gregs.voidps.engine.data.definition.Areas
+import world.gregs.voidps.engine.data.definition.InterfaceDefinitions
+import world.gregs.voidps.engine.data.definition.ItemDefinitions
+import world.gregs.voidps.engine.data.definition.Tables
+import world.gregs.voidps.engine.entity.character.mode.EmptyMode
+import world.gregs.voidps.engine.entity.character.move.tele
+import world.gregs.voidps.engine.entity.character.player.Player
+import world.gregs.voidps.engine.entity.character.player.Players
+import world.gregs.voidps.engine.entity.character.player.name
+import world.gregs.voidps.engine.entity.character.player.skill.Skill
+import world.gregs.voidps.engine.entity.character.player.skill.level.Level
+import world.gregs.voidps.engine.entity.item.Item
+import world.gregs.voidps.engine.entity.obj.GameObject
+import world.gregs.voidps.engine.entity.obj.GameObjects
+import world.gregs.voidps.engine.get
+import world.gregs.voidps.engine.inv.add
+import world.gregs.voidps.engine.inv.equipment
+import world.gregs.voidps.engine.inv.inventory
+import world.gregs.voidps.network.client.instruction.ChatPublic
+import world.gregs.voidps.network.client.instruction.InteractDialogue
+import world.gregs.voidps.network.client.instruction.InteractInterfaceObject
+import world.gregs.voidps.network.client.instruction.InteractObject
+import world.gregs.voidps.network.client.instruction.InteractPlayer
+import world.gregs.voidps.network.login.protocol.visual.update.player.EquipSlot
+import world.gregs.voidps.type.random
+import kotlin.math.absoluteValue
+
+/** Real player bots, not NPCs or fake visual effects: the normal interaction packets train and fight. */
+data object BotPohHosting : BotAction {
+    override fun update(bot: Bot, world: BotWorld, frame: BehaviourFrame): BehaviourState {
+        val allocation = bot.allocation
+        if (allocation !in HousePartyBots.ALLOCATIONS) return BehaviourState.Failed(Reason.Invalid("Not a POH party member."))
+        val player = bot.player
+        if (player.dead || player.delayed) return BehaviourState.Running
+        val location = allocation!!.removePrefix("poh_hosting_")
+        val peers = get<BotManager>().bots.filter { it.allocation == allocation }
+        if (!player["poh_bot_prepared", false]) {
+            prepare(bot, peers)
+        }
+        val host = peers.firstOrNull { it.role == "poh_host" }?.player
+        when (bot.role) {
+            "poh_host" -> host(player, location, world)
+            "poh_advertiser" -> advertise(player, peers.filter { it.role == "poh_advertiser" }.map { it.player }, host, location, world)
+            "poh_guest" -> if (host != null) visit(player, host, location, world)
+        }
+        return BehaviourState.Running
+    }
+
+    private fun prepare(bot: Bot, peers: List<Bot>) {
+        val player = bot.player
+        val seed = player.accountName.hashCode().absoluteValue
+        val host = bot.role == "poh_host"
+        val guest = bot.role == "poh_guest"
+        val combat = if (host) {
+            99
+        } else if (guest) {
+            60 + seed % 40
+        } else {
+            15 + seed % 85
+        }
+        for (skill in listOf(Skill.Attack, Skill.Strength, Skill.Defence, Skill.Constitution, Skill.Ranged, Skill.Magic)) {
+            val level = if (skill == Skill.Constitution) combat * 10 else combat
+            player.experience.set(skill, Level.experience(skill, level))
+            player.levels.set(skill, level)
+        }
+        if (host) {
+            for (skill in listOf(Skill.Construction, Skill.Firemaking, Skill.Prayer)) {
+                player.experience.set(skill, Level.experience(skill, 99))
+                player.levels.set(skill, 99)
+            }
+            player.inventory.add("tinderbox")
+        } else if (guest) {
+            val prayer = 20 + seed % 65
+            player.experience.set(Skill.Prayer, Level.experience(Skill.Prayer, prayer))
+            player.levels.set(Skill.Prayer, prayer)
+            player.experience.set(Skill.Thieving, Level.experience(Skill.Thieving, combat))
+            player.levels.set(Skill.Thieving, combat)
+        }
+        val advertiser = bot.role == "poh_advertiser"
+        val slot = peers.filter { it.role == "poh_advertiser" }.indexOf(bot).coerceAtLeast(0)
+        val outfit = when {
+            host -> HOST_OUTFIT
+            advertiser -> SOCIAL_OUTFITS[(slot + if (bot.allocation == "poh_hosting_yanille") 0 else 3) % SOCIAL_OUTFITS.size]
+            seed % 6 >= 3 -> COMBAT_OUTFITS[seed % COMBAT_OUTFITS.size]
+            else -> SOCIAL_OUTFITS[seed % SOCIAL_OUTFITS.size]
+        }
+        player.equipment.transaction {
+            for ((slot, id) in outfit) {
+                if (ItemDefinitions.getOrNull(id) != null) set(slot.index, Item(id))
+            }
+        }
+        player["trade_filter"] = "off"
+        player["poh_bot_prepared"] = true
+        // These provisioned role bots must not create combat rewards or item drops.
+        bot.standIn = true
+    }
+
+    private fun host(player: Player, location: String, world: BotWorld) {
+        if (!player.inOwnHouse()) {
+            HousePartyLayout.furnish(player, location)
+            val arrival = player.createHouse(buildMode = false)
+            val base = player.houseBase() ?: return
+            // The host starts at their lever before admitting visitors.
+            val lever = objects(base, HousePartyLayout.throne).firstOrNull { it.id == "mahogany_lever" }
+            val stand = lever?.tile?.zone?.toCuboid()?.filter { isFloorFree(it) }?.minByOrNull { it.distanceTo(lever.tile) }
+            player.tele(stand ?: arrival)
+            if (lever != null) player.activateChallenge(lever, pvp = true)
+            // A public party host leaves the garden entrances open, using the ordinary house door operation.
+            Script.launch {
+                val doors = Tables.objList("house_styles.${player["house_style", "basic_wood"]}.doors")
+                for (room in HousePartyLayout.rooms) {
+                    for (door in objects(base, room.position).filter { it.id in doors }) {
+                        if (GameObjects.findOrNull(door.tile, door.id) != null) player.openHouseDoor(door)
+                    }
+                }
+            }
+            return
+        }
+        if (player.hasOpen("dialogue_multi2")) {
+            dialogue(player, "dialogue_multi2", "line2", world)
+            return
+        }
+        if (player.mode !is EmptyMode || player.steps.isNotEmpty()) return
+        val base = player.houseBase() ?: return
+        val burners = objects(base, HousePartyLayout.chapel).filter { it.id == "marble_burners" }
+        if (burners.isNotEmpty()) {
+            if (player.inventory.count("clean_marrentill") == 0) player.inventory.add("clean_marrentill", 14)
+            interact(player, burners.minBy { it.tile.distanceTo(player.tile) }, "Light", world)
+            return
+        }
+        if (!player["house_pvp_mode", false]) {
+            objects(base, HousePartyLayout.throne).firstOrNull { it.id == "mahogany_lever" }?.let {
+                interact(player, it, "Challenge-mode", world)
+            }
+            return
+        }
+        val throne = roomZone(base, HousePartyLayout.throne)
+        val middle = throne.tile.add(3, 3)
+        val trapGuests = Players.any {
+            it.isBot &&
+                it.houseOwner() === player &&
+                it["poh_trap_visit", false] &&
+                it.tile.level == middle.level &&
+                it.tile.x - middle.x in 0..1 &&
+                it.tile.y - middle.y in 0..1
+        }
+        if (trapGuests && GameLoop.tick >= player["poh_next_drop", 0]) {
+            objects(base, HousePartyLayout.throne).firstOrNull { it.id == "mahogany_lever" }?.let {
+                interact(player, it, "Pull", world)
+                player["poh_next_drop"] = GameLoop.tick + 35
+            }
+            return
+        }
+        val altar = objects(base, HousePartyLayout.chapel).firstOrNull { it.id.startsWith("prayer_altar_gilded") } ?: return
+        if (player.tile.zone != altar.tile.zone) {
+            val tile = altar.tile.zone.toCuboid().filter { isFloorFree(it) }.minByOrNull { it.distanceTo(altar.tile) } ?: return
+            player.walkTo(tile)
+        }
+    }
+
+    private fun advertise(player: Player, advertisers: List<Player>, host: Player?, location: String, world: BotWorld) {
+        val exit = Tables.tile("house_locations.$location.exit")
+        val slot = advertisers.indexOf(player).coerceAtLeast(0)
+        val stands = buildList {
+            for (stand in Areas["poh_hosting_$location"]) {
+                if (isFloorFree(stand)) add(stand)
+            }
+        }.sortedWith(compareBy({ it.distanceTo(exit) }, { it.id }))
+        val tile = stands.getOrNull(slot * 3) ?: stands.getOrNull(slot) ?: return
+        if (player.tile != tile && player.mode is EmptyMode && player.steps.isEmpty()) {
+            player.walkTo(tile)
+        }
+        val owner = host ?: return
+        if (!owner.inOwnHouse()) return
+        val tick = GameLoop.tick
+        val next = player["poh_next_ad", 0]
+        if (tick >= next) {
+            val slogans = listOf("g altar - dungeon - max house", "350% prayer xp - portals - pvp", "max house - lit altar - combat rings")
+            val colours = listOf(1, 3, 4, 6, 7)
+            val effects = listOf(1, 2, 4)
+            val text = "${slogans.random(random)} - ${owner.name}"
+            world.execute(player, ChatPublic(text, (colours.random(random) shl 8) or effects.random(random)))
+            player["poh_next_ad"] = tick + 25 + random.nextInt(25) + slot * 7
+        }
+        if (tick >= player["poh_next_emote", 0] && player.steps.isEmpty()) {
+            player.anim(listOf("emote_dance", "emote_twirl", "emote_wave", "emote_cheer").random(random))
+            player["poh_next_emote"] = tick + 12 + random.nextInt(35)
+        }
+    }
+
+    private fun visit(player: Player, host: Player, location: String, world: BotWorld) {
+        val tick = GameLoop.tick
+        val task = player.accountName.hashCode().absoluteValue % 6 // Prayer, upstairs and downstairs combat, and trapdoor guests.
+        val exit = Tables.tile("house_locations.$location.exit")
+        if (player.houseOwner() !== host) {
+            if (player.houseOwner() != null) player.leaveHouse()
+            if (!host.inOwnHouse() || host["house_locked", false] || host["house_build_mode", false]) return
+            if (tick < player["poh_return", 0]) return
+            if (player.tile.distanceTo(exit) > 8) {
+                player.tele(exit)
+                return
+            }
+            val instance = host.instance() ?: return
+            if (task < 3 && player.inventory.count("dragon_bones") == 0) player.inventory.add("dragon_bones", 28)
+            player["poh_trap_visit"] = false
+            player["instance_logout"] = true
+            player.joinInstance(instance)
+            player.tele(player.arrival(host, instance))
+            player["poh_visit_until"] = tick + 180 + random.nextInt(180)
+            return
+        }
+        if (player.hasOpen("dialogue_skill_creation")) {
+            player["skill_creation_amount"] = player.inventory.count("dragon_bones")
+            dialogue(player, "dialogue_skill_creation", "choice1", world)
+            return
+        }
+        val base = player.houseBase() ?: return
+        val trapped = task == 5 && player["poh_trap_visit", false] &&
+            player.tile.zone == roomZone(base, HousePartyLayout.oubliette) &&
+            player.tile.x - player.tile.zone.tile.x in 2..5 &&
+            player.tile.y - player.tile.zone.tile.y in 2..5
+        // A trapped visitor must escape the actual cage (or die safely), never time out through its bars.
+        if ((!trapped && player["poh_visit_until", 0] <= tick) || (task < 3 && player.inventory.count("dragon_bones") == 0)) {
+            // The normal house leave operation handles instances, challenge state and owned items.
+            player.leaveHouse()
+            player["poh_return"] = tick + 8 + random.nextInt(18)
+            return
+        }
+        if (player.mode !is EmptyMode || player.steps.isNotEmpty()) return
+        if (task < 3) {
+            val altar = objects(base, HousePartyLayout.chapel).firstOrNull { it.id.startsWith("prayer_altar_gilded") } ?: return
+            if (altarBonus(altar) != 3.5) return
+            val slot = player.inventory.indexOf("dragon_bones")
+            if (slot >= 0) world.execute(player, InteractInterfaceObject(altar.intId, altar.x, altar.y, 149, 0, player.inventory[slot].def.id, slot))
+            return
+        }
+        if (task == 5) {
+            if (player.tile.level == base.level) {
+                val cage = objects(base, HousePartyLayout.oubliette).filter { it.id.endsWith("_cage_door_closed") }
+                if (player.tile.zone == roomZone(base, HousePartyLayout.oubliette) &&
+                    player["poh_trap_visit", false] &&
+                    player.tile.x - player.tile.zone.tile.x in 2..5 &&
+                    player.tile.y - player.tile.zone.tile.y in 2..5
+                ) {
+                    val door = cage.minByOrNull { it.tile.distanceTo(player.tile) }
+                    if (door != null) {
+                        interact(player, door, if (player.accountName.hashCode().absoluteValue / 6 % 2 == 0) "Force" else "Pick-lock", world)
+                        return
+                    }
+                }
+                player["poh_trap_visit"] = false
+            } else {
+                player["poh_trap_visit"] = true
+                val middle = roomZone(base, HousePartyLayout.throne).tile.add(3, 3)
+                if (player.tile != middle) player.walkTo(middle)
+                return
+            }
+        }
+        val dungeon = task >= 4
+        if (dungeon && player.tile.level != base.level) {
+            objects(base, HousePartyLayout.entrance).firstOrNull { it.id == "dungeon_entrance" }?.let { interact(player, it, "Enter", world) }
+            return
+        }
+        val position = if (dungeon) HousePartyLayout.dungeonRing else HousePartyLayout.groundRing
+        val ring = objects(base, position).filter { it.id == "combat_ring" }
+        if (player["house_ring", ""] != "combat") {
+            ring.minByOrNull { it.tile.distanceTo(player.tile) }?.let { interact(player, it, "Climb-over", world) }
+            return
+        }
+        val attack = player.options.indexOf("Attack")
+        if (attack == -1) return
+        val target = Players.filter {
+            it !== player &&
+                it.isBot &&
+                it.bot.role == "poh_guest" &&
+                it.houseOwner() === host &&
+                it.tile.zone == player.tile.zone &&
+                it["house_ring", ""] == "combat" &&
+                !it.dead &&
+                Target.attackable(player, it, message = false)
+        }.minByOrNull { it.tile.distanceTo(player.tile) } ?: return
+        world.execute(player, InteractPlayer(target.index, attack))
+    }
+
+    private fun objects(base: world.gregs.voidps.type.Zone, position: Int): List<GameObject> = roomZone(base, position).toCuboid().flatMap { GameObjects.at(it) }
+
+    private fun interact(player: Player, target: GameObject, option: String, world: BotWorld) {
+        val index = target.def(player).options?.indexOf(option) ?: -1
+        if (index >= 0) world.execute(player, InteractObject(target.intId, target.x, target.y, index + 1))
+    }
+
+    private fun dialogue(player: Player, id: String, component: String, world: BotWorld) {
+        val def = InterfaceDefinitions.getOrNull(id) ?: return
+        val index = InterfaceDefinitions.getComponentId(id, component) ?: return
+        world.execute(player, InteractDialogue(def.id, index, -1))
+    }
+
+    private val HOST_OUTFIT = mapOf(EquipSlot.Hat to "white_partyhat", EquipSlot.Cape to "construction_cape_t", EquipSlot.Chest to "gilded_platebody", EquipSlot.Legs to "gilded_platelegs")
+    private val SOCIAL_OUTFITS = listOf(
+        mapOf(EquipSlot.Chest to "monks_robe_top", EquipSlot.Legs to "monks_robe_bottom"),
+        mapOf(EquipSlot.Hat to "blue_partyhat", EquipSlot.Chest to "black_platebody", EquipSlot.Legs to "black_platelegs"),
+        mapOf(EquipSlot.Hat to "wizard_hat", EquipSlot.Chest to "wizard_robe_top", EquipSlot.Legs to "blue_skirt"),
+        mapOf(EquipSlot.Hat to "iron_full_helm", EquipSlot.Chest to "iron_platebody", EquipSlot.Legs to "iron_platelegs"),
+        mapOf(EquipSlot.Hat to "red_partyhat", EquipSlot.Chest to "monks_robe_top", EquipSlot.Legs to "black_dhide_chaps"),
+        mapOf(EquipSlot.Hat to "helm_of_neitiznot", EquipSlot.Chest to "rune_platebody", EquipSlot.Legs to "rune_platelegs", EquipSlot.Weapon to "dragon_scimitar"),
+    )
+    private val COMBAT_OUTFITS = listOf(
+        mapOf(EquipSlot.Hat to "rune_full_helm", EquipSlot.Chest to "rune_platebody", EquipSlot.Legs to "rune_platelegs", EquipSlot.Weapon to "rune_scimitar"),
+        mapOf(EquipSlot.Hat to "helm_of_neitiznot", EquipSlot.Chest to "dragon_chainbody", EquipSlot.Legs to "dragon_platelegs", EquipSlot.Weapon to "dragon_scimitar"),
+        mapOf(EquipSlot.Hat to "berserker_helm", EquipSlot.Chest to "rune_platebody", EquipSlot.Legs to "rune_platelegs", EquipSlot.Weapon to "dragon_longsword"),
+    )
+}
