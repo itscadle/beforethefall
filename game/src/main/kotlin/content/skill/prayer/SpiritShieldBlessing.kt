@@ -2,17 +2,37 @@ package content.skill.prayer
 
 import world.gregs.voidps.engine.Script
 import world.gregs.voidps.engine.client.message
+import world.gregs.voidps.engine.entity.character.mode.move.target.ObjectTargetStrategy
 import world.gregs.voidps.engine.entity.character.player.Player
 import world.gregs.voidps.engine.entity.character.player.skill.Skill
 import world.gregs.voidps.engine.entity.character.player.skill.exp.exp
 import world.gregs.voidps.engine.entity.character.player.skill.level.Level.hasMax
+import world.gregs.voidps.engine.entity.obj.GameObjects
+import world.gregs.voidps.engine.event.Wildcard
+import world.gregs.voidps.engine.event.Wildcards
 import world.gregs.voidps.engine.inv.inventory
 import world.gregs.voidps.engine.inv.transact.operation.AddItem.add
 import world.gregs.voidps.engine.inv.transact.operation.RemoveItem.remove
 
 class SpiritShieldBlessing : Script {
 
+    private val altars = Wildcards.get(SARADOMIN_ALTARS, Wildcard.Object)
+
     init {
+        // The December 2010 guide also describes using the elixir directly on the shield
+        // while at a Saradomin altar: https://www.tip.it/runescape/items/view/8014-holy-elixir
+        itemOnItem("holy_elixir", "spirit_shield") { _, _ ->
+            val altar = (-4..4).asSequence().flatMap { dx ->
+                (-4..4).asSequence().flatMap { dy -> GameObjects.at(tile.add(dx, dy)).asSequence() }
+            }.firstOrNull { it.id in altars && ObjectTargetStrategy(it).reached(this) }
+            if (altar == null) {
+                message("You need to be at an altar of Saradomin to bless the spirit shield.")
+                return@itemOnItem
+            }
+            face(altar)
+            bless()
+        }
+
         itemOnObjectOperate("holy_elixir,spirit_shield", SARADOMIN_ALTARS) {
             bless()
         }

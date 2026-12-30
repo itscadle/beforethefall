@@ -34,6 +34,17 @@ produces = [
 ]
 ```
 
+## Filling a team
+
+Bots of an allocation with `fill_areas` stand in for real players. They spawn once a real player is in one of the areas, until bots and players add up to `count`, and leave as more players join. Two minutes after the last real player has gone they all leave.
+
+Kills and loot go to the real player who did the most damage, no matter how much the bots did. Stand-ins leave nothing behind when they die and don't drop ammo.
+
+The `nex` allocation uses this to fill Nex's team to 8. Turn it on with `bots.boss.nex.enabled`, and change the size with `bots.boss.nex.count`. Bots wait in the bank room until a player climbs down, sit out the rest of a kill when they die and restock in the bank room after every kill. Their gear, eating, potions and prayers are in `nex.bots.toml` and everything else is in `BotFightNex`.
+
+- `::bots 8 nex` spawns a team which fights without any real players, until `::clear_bots`.
+- `::nex_loadout` banks everything you have on you and gives you the same gear, supplies and full pack yak. Needs the level to summon it, see `::master`.
+
 # Resolvers
 
 Resolvers are activities bots can complete to get stuff which is needed for another activity.

@@ -50,11 +50,11 @@ class SpiritShieldSigils : Script {
             statement("You need a Smithing level of $smithingLevel to attach a sigil to a blessed spirit shield.")
             return
         }
-        if (!inventory.contains("hammer")) {
+        if (!hasHammer()) {
             statement("You need a hammer to work the metal with.")
             return
         }
-        anim("smith_item")
+        anim(hammerAnimation("smith_item", "15121"))
         delay(4)
         val shield = shield(sigil)
         val success = inventory.transaction {

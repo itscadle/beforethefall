@@ -9,7 +9,9 @@ import kotlinx.html.span
 import kotlinx.html.style
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import world.gregs.voidps.engine.data.Settings
 import world.gregs.voidps.web.site.Site
+import world.gregs.voidps.web.site.SiteTheme
 import java.io.File
 
 /** The states a world's live `status` (from `worlds.js`'s `worlds` Alpine store) can be in. */
@@ -47,6 +49,9 @@ data class WorldEntry(
     /** Label → url links for the detail panel, in order; only the first [MAX_WORLD_LINKS] are shown. */
     val links: Map<String, String> = emptyMap(),
     val note: String = "",
+    /** Optional public RSA moduli for the native browser client; never private exponents. */
+    val loginModulus: String? = null,
+    val js5Modulus: String? = null,
 ) {
     /** "Name · Region" once a [name] is set, otherwise just the region. */
     val label: String get() = if (name.isEmpty()) region else "$name · $region"
@@ -77,7 +82,33 @@ private fun loadWorlds(path: String = "./web/site/src/main/resources/static/worl
     return worldsJson.decodeFromString(file.readText())
 }
 
-val defaultWorlds: List<WorldEntry> = loadWorlds()
+/** A hosted site advertises only its own world; the distributed static directory is unchanged. */
+fun hostedWorld(name: String, address: String, loginModulus: String? = null, js5Modulus: String? = null): WorldEntry = WorldEntry(
+    number = 1,
+    region = "Hosted world",
+    mode = "Normal",
+    name = name,
+    description = "The world hosting this website.",
+    address = address,
+    web = "same-origin",
+    links = mapOf("Documentation" to "docs/index.html"),
+    loginModulus = SiteTheme.publicModulus(loginModulus),
+    js5Modulus = SiteTheme.publicModulus(js5Modulus),
+)
+
+val defaultWorlds: List<WorldEntry>
+    get() = if (Settings[SiteTheme.LOCAL_WORLD, false]) {
+        listOf(
+            hostedWorld(
+                Settings[SiteTheme.LOCAL_NAME, "Local"],
+                Settings[SiteTheme.LOCAL_ADDRESS, "localhost:43594"],
+                Settings[SiteTheme.LOGIN_MODULUS, ""],
+                Settings[SiteTheme.JS5_MODULUS, ""],
+            ),
+        )
+    } else {
+        loadWorlds()
+    }
 
 /** The players/capacity mini progress bar shared by [worldList]'s rows. */
 private fun DIV.playersCell(world: WorldEntry) {

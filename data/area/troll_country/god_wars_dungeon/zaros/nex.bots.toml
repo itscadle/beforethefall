@@ -1,0 +1,33 @@
+# Bots which make up the numbers when there aren't enough players to fight Nex, see the nex bot allocation.
+# Moving, attacking and restocking are all in BotFightNex, this keeps them alive.
+[nex_team]
+timeout = 10000
+setup = [
+    { equipment = { weapon = { id = "chaotic_crossbow" }, ammo = { id = "ruby_bolts_e", min = 1000 }, shield = { id = "divine_spirit_shield" }, hat = { id = "pernix_cowl" }, chest = { id = "pernix_body" }, legs = { id = "pernix_chaps" }, feet = { id = "ranger_boots" }, hands = { id = "culinaromancers_gloves_10" }, cape = { id = "avas_alerter" }, amulet = { id = "amulet_of_fury" }, ring = { id = "archers_ring_i" } } },
+    { inventory = [
+        { id = "pack_yak_pouch", min = 1 },
+        { id = "overload_4", min = 1 },
+        { id = "antipoison++_4", min = 1 },
+        { id = "super_restore_4", min = 6 },
+        { id = "saradomin_brew_4", min = 14 },
+        { id = "rocktail", min = 5 },
+    ] },
+]
+actions = [
+    { fight_nex = {} },
+]
+reactive = [
+    { drink_potion = { item = "super_restore_*", skill = "summoning", if = { all = [{ area = { id = "zaros_chamber" } }, { skill_percent = { id = "summoning", max_percent = 15 } }] } } },
+    { summon_familiar = { if = { area = { id = "zaros_chamber" } } } },
+    # Heal up fully when trapped as it can take 850
+    { eat = { heal_percent = 90, if = { variable = { id = "nex_imprisoned", equals = true, default = false } } } },
+    { eat = { heal_percent = 40 } },
+    { drink_potion = { item = "saradomin_brew_*", skill = "constitution", if = { any = [{ skill_percent = { id = "constitution", max_percent = 70 } }, { clock = { id = "just_ate_food" } }, { variable = { id = "nex_imprisoned", equals = true, default = false } }] } } },
+    { drink_potion = { item = "super_restore_*", skill = "prayer", if = { skill_percent = { id = "prayer", max_percent = 35 } } } },
+    { drink_potion = { item = "antipoison++_*", skill = "summoning", if = { all = [{ variable = { id = "nex_bot_fighting", equals = true, default = false } }, { not = { timer = { id = "poison" } } }] } } },
+    { drink_potion = { item = "overload_*", skill = "ranged", if = { all = [{ variable = { id = "nex_bot_fighting", equals = true, default = false } }, { not = { timer = { id = "overload" } } }, { skill_percent = { id = "constitution", min_percent = 75 } }] } } },
+    { drink_potion = { item = "super_restore_*", skill = "ranged", if = { all = [{ skill_percent = { id = "ranged", max_percent = 80 } }, { not = { timer = { id = "overload" } } }] } } },
+    # Being injured stops protection prayers
+    { pray = { id = "deflect_magic", if = { all = [{ variable = { id = "nex_bot_fighting", equals = true, default = false } }, { not = { timer = { id = "sever" } } }] } } },
+    { pray = { id = "leech_ranged", if = { variable = { id = "nex_bot_fighting", equals = true, default = false } } } },
+]

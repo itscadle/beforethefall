@@ -178,3 +178,12 @@ id = "imp"
 check_visual = "line_of_sight"
 check_not_busy = true
 find_keep_hunting = true
+
+# Cowardly but ignoring players wearing enough armour
+[ancient_prison]
+type = "player"
+check_visual = "line_of_sight"
+check_not_combat = true
+check_not_combat_self = true
+check_not_too_strong = true
+check_not_busy = true

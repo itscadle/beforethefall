@@ -151,6 +151,7 @@ object AdventurersLog {
                                         <span x-text="profile.rights === 'admin' ? 'Admin' : 'Moderator'"></span>
                                       </span>
                                     </template>
+                                    <span x-show="profile.unranked" title="Not eligible for competitive Hiscores" style="display:inline-flex;align-items:center;padding:0 10px;height:20px;background:var(--umber-700);color:var(--parch-200);border:1px solid var(--border-strong);border-radius:var(--radius-pill);font:var(--weight-semibold) var(--text-3xs)/1 var(--font-ui);letter-spacing:var(--tracking-caps);text-transform:uppercase">Unranked</span>
                                     """.trimIndent(),
                                 )
                             }
@@ -252,7 +253,7 @@ object AdventurersLog {
                 }
             }
             div {
-                style = "display:grid;grid-template-columns:repeat(auto-fill,minmax(238px,1fr));gap:var(--space-5)"
+                style = "display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,238px),1fr));gap:var(--space-5)"
                 unsafe {
                     raw(
                         """
@@ -260,12 +261,12 @@ object AdventurersLog {
                           <div style="display:flex;flex-direction:column;gap:var(--space-2);min-width:0">
                             <a :href="'hiscores.html?view=skills&skill=' + encodeURIComponent(sk.name)" style="display:flex;align-items:center;gap:var(--space-5);padding:var(--space-4) var(--space-5);background:var(--surface-panel-raised);border:1px solid var(--border-panel);border-radius:var(--radius-sm);box-shadow:var(--bevel-up);text-decoration:none;cursor:pointer">
                               <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:var(--space-2)">
-                                <div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline">
-                                  <span style="display:flex;align-items:center;gap:var(--space-3);min-width:0;flex:1">
+                                <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px;align-items:baseline">
+                                  <span style="display:flex;align-items:center;gap:var(--space-3);min-width:0;max-width:100%;flex:1 0 max-content">
                                     <span style="width:16px;height:16px;flex:none;display:flex;align-items:center;justify-content:center">
                                       <img :src="sk.icon" alt="" style="max-width:100%;max-height:100%;width:auto;height:auto;display:block">
                                     </span>
-                                    <span style="font:var(--weight-semibold) var(--text-xs)/1 var(--font-ui);letter-spacing:var(--tracking-caps);text-transform:uppercase;color:var(--parch-200);white-space:nowrap;overflow:hidden;text-overflow:ellipsis" x-text="sk.name"></span>
+                                    <span style="font:var(--weight-semibold) var(--text-xs)/1 var(--font-ui);letter-spacing:.025em;text-transform:uppercase;color:var(--parch-200);line-height:1.2;overflow-wrap:anywhere;white-space:normal" x-text="sk.name"></span>
                                   </span>
                                   <span style="flex:none;font:var(--type-code);font-size:var(--text-2xs);color:var(--text-faint);white-space:nowrap"><span x-text="sk.level"></span> / <span x-text="sk.max"></span></span>
                                 </div>
@@ -372,7 +373,7 @@ object AdventurersLog {
                 div {
                     style = "flex:1;min-width:0;display:flex;flex-direction:column;gap:var(--space-2)"
                     div {
-                        style = "display:flex;justify-content:space-between;gap:10px;align-items:baseline"
+                        style = "display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px;align-items:baseline"
                         span {
                             style = "font:var(--weight-semibold) var(--text-xs)/1 var(--font-ui);" +
                                 "letter-spacing:var(--tracking-caps);text-transform:uppercase;color:var(--parch-200)"

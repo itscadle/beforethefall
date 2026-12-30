@@ -4,6 +4,7 @@ package content.bot
 
 import com.github.michaelbull.logging.InlineLogger
 import content.activity.evil_tree.EvilTree
+import content.area.troll_country.god_wars_dungeon.zaros.NexBots
 import content.bot.allocation.BotProvisioner
 import content.bot.allocation.BotRole
 import content.bot.allocation.BotSpawnStrategy
@@ -233,7 +234,7 @@ class BotCommands(
             loadSettings()
         }
 
-        adminCommand("bots", intArg("count", optional = true), desc = "Spawn (count) number of bots", handler = ::spawn)
+        adminCommand("bots", intArg("count", optional = true), stringArg("allocation", optional = true), desc = "Spawn (count) number of bots; optional allocation nex", handler = ::spawn)
         adminCommand("clear_bots", intArg("count", optional = true), desc = "Clear all or some amount of bots", handler = ::clear)
         adminCommand("bot", stringArg("task", optional = true, autofill = manager.activityNames), desc = "Toggle yourself on/off as a bot player", handler = ::toggle)
         adminCommand("bot_info", stringArg("name", optional = true, desc = "Filter by bot name", autofill = accountDefinitions.displayNames.keys), desc = "Print bot info", handler = ::info)
@@ -412,7 +413,11 @@ class BotCommands(
 
     @Suppress("UNUSED_PARAMETER")
     fun spawn(player: Player, args: List<String>) {
-        val count = args[0].toIntOrNull() ?: 1
+        val count = args.getOrNull(0)?.toIntOrNull() ?: 1
+        if (args.getOrNull(1) == "nex") {
+            NexBots.manualSpawn(count)
+            return
+        }
         GlobalScope.launch {
             repeat(count) {
                 if (it % Settings["network.maxLoginsPerTick", 25] == 0) {
@@ -430,6 +435,7 @@ class BotCommands(
     @Suppress("UNUSED_PARAMETER")
     fun clear(player: Player, args: List<String>) {
         cancelRequests()
+        NexBots.clearManual()
         val count = args.getOrNull(0)?.toIntOrNull() ?: MAX_PLAYERS
         World.queue("bot_clear") {
             runBlocking {
@@ -500,6 +506,7 @@ class BotCommands(
                 val player = Player(tile = spawn, accountName = name)
                 val bot = player.initBot()
                 bot.allocation = allocation.id
+                bot.standIn = allocation.config.fillAreas.isNotEmpty()
                 loader.connect(player, DummyClient(), viewport = Settings["development.bots.live", false])
                 if (Players.findByAccount(name) !== player) return@launch
                 setAppearance(player)
@@ -780,6 +787,8 @@ class BotCommands(
         fun requested(allocation: String): Int = (requests[allocation] ?: 0) + (connecting[allocation] ?: 0)
 
         fun cancelRequests() = requests.clear()
+
+        fun cancelRequests(allocation: String) { requests.remove(allocation) }
 
         private val NUMBERED_NAME = Regex("Bot \\d+")
     }

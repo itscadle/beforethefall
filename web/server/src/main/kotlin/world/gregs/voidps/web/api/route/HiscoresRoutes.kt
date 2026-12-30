@@ -84,7 +84,7 @@ fun Route.hiscoresRoutes(service: HiscoresService) {
         get("/search") {
             val params = call.request.queryParameters
             val limit = (params["limit"]?.toIntOrNull() ?: 25).coerceIn(1, 50)
-            call.respond(mapOf("items" to service.searchPlayers(params["q"], limit)))
+            call.respond(mapOf("items" to service.searchPlayers(params["q"], limit, rankedOnly = params["rankedOnly"] == "true")))
         }
         get("/{name}") {
             val name = call.parameters["name"] ?: throw ApiException.Validation("name", "Required")

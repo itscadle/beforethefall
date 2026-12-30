@@ -29,7 +29,7 @@ import world.gregs.voidps.engine.inv.transact.operation.RemoveItem.remove
 import world.gregs.voidps.engine.queue.weakQueue
 
 class Anvil : Script {
-    private val hammers = listOf("hammer", "sacred_clay_hammer", "volatile_clay_hammer")
+    private val clayHammers = listOf("sacred_clay_hammer", "volatile_clay_hammer")
 
     val types = listOf(
         "dagger",
@@ -83,7 +83,7 @@ class Anvil : Script {
         }
 
         itemOnObjectOperate("*_bar", "anvil*") {
-            if (hammers.none { inventory.contains(it) }) {
+            if (!hasHammer() && clayHammers.none { inventory.contains(it) }) {
                 statement("You need a hammer to work the metal with.")
                 return@itemOnObjectOperate
             }
@@ -122,7 +122,7 @@ class Anvil : Script {
             interfaces.sendVisibility("smithing", "pickaxes", quest("perils_of_ice_mountain") == "completed")
         }
 
-        itemOnObjectOperate("hammer", "anvil*", arrive = false) {
+        itemOnObjectOperate("hammer,golden_hammer", "anvil*", arrive = false) {
             message("To smith metal equipment, you must use the metal bar on the anvil.")
         }
 
@@ -166,7 +166,7 @@ class Anvil : Script {
             softTimers.stop("smithing")
             return
         }
-        if (hammers.none { inventory.contains(it) }) {
+        if (!hasHammer() && clayHammers.none { inventory.contains(it) }) {
             message("You need a Hammer to smith items.")
             softTimers.stop("smithing")
             return
@@ -181,7 +181,13 @@ class Anvil : Script {
         }
 
         val bar = "${metal}_bar"
-        anim("smith_item")
+        anim(
+            when (inventory.items.firstOrNull { it.id in clayHammers }?.id) {
+                "sacred_clay_hammer" -> "11062"
+                "volatile_clay_hammer" -> "11063"
+                else -> hammerAnimation("smith_item", "15121")
+            },
+        )
         weakQueue("smithing", if (first) 0 else 5) {
             inventory.transaction {
                 remove(bar, bars)

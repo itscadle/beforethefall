@@ -1,5 +1,6 @@
 package content.quest.free.unstable_foundations
 
+import content.achievement.showTutorialTask
 import content.entity.combat.killer
 import content.entity.effect.transform
 import content.entity.gfx.areaGfx
@@ -1186,8 +1187,7 @@ class UnstableFoundations : Script {
             // Stock CS2 3977 redraws the selected task description from its index.
             // Updating pinned varbits alone leaves an already-open description stale.
             if (taskChanged && hasOpen("task_system")) {
-                set("task_slot_selected", 1)
-                sendScript("task_summary_refresh", task)
+                showTutorialTask(this, task)
             }
             set(
                 "tab_flash",

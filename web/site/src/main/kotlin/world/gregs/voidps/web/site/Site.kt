@@ -1,5 +1,6 @@
 package world.gregs.voidps.web.site
 
+import kotlinx.serialization.json.Json
 import world.gregs.voidps.cache.Cache
 import world.gregs.voidps.cache.CacheDelegate
 import world.gregs.voidps.cache.definition.decoder.NPCDecoder
@@ -7,6 +8,7 @@ import world.gregs.voidps.engine.data.Settings
 import world.gregs.voidps.engine.data.configFiles
 import world.gregs.voidps.engine.data.definition.Areas
 import world.gregs.voidps.engine.data.definition.NPCDefinitions
+import world.gregs.voidps.web.site.components.defaultWorlds
 import java.io.File
 import java.net.URI
 import java.net.http.HttpClient
@@ -48,6 +50,11 @@ object Site {
     @JvmStatic
     fun main(args: Array<String>) {
         Settings.load("./game/src/main/resources/game.properties")
+        Settings.load(SiteTheme.localSettings(File("game.properties")))
+        SiteTheme.argument(args)?.let { Settings.load(mapOf(SiteTheme.SETTING to it.setting)) }
+        SiteTheme.artArgument(args)?.let { Settings.load(mapOf(ClassicArt.SETTING to it)) }
+        SiteContent.configure()
+        val art = if (SiteTheme.configured() == SiteTheme.CLASSIC) ClassicArt.configured()?.also(ClassicArt::validate) else null
         val files = configFiles()
         val cache: Cache = CacheDelegate(Settings["storage.cache.path"])
 
@@ -74,6 +81,16 @@ object Site {
             File(devDir, "players.html").writeText(Dev.playersPage())
         }
         copyStaticAssets(buildDir)
+        SiteContent.copyImages(buildDir)
+        try {
+            SiteContent.writePosts(buildDir)
+        } catch (_: Exception) {
+            System.err.println("Unable to write optional website posts.")
+        }
+        if (Settings[SiteTheme.LOCAL_WORLD, false]) {
+            File(buildDir, "worlds.json").writeText(Json.encodeToString(defaultWorlds))
+        }
+        art?.let { ClassicArt.copy(it, buildDir) }
         if (!REMOTE_MAP_TILES) {
             copyMapTiles(buildDir)
         }

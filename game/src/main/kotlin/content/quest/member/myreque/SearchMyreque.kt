@@ -8,6 +8,8 @@ import content.quest.quest
 import content.quest.questCompleted
 import content.quest.questJournal
 import content.quest.questStage
+import content.skill.smithing.hammerAnimation
+import content.skill.smithing.hasHammer
 import world.gregs.voidps.engine.Script
 import world.gregs.voidps.engine.client.instruction.handle.interactPlayer
 import world.gregs.voidps.engine.client.message
@@ -78,10 +80,10 @@ class SearchMyreque : Script {
             if (!tile.within(target.tile, 1)) {
                 return@objectApproach message("You can't reach that.")
             }
-            if (!inventory.contains("plank") || !inventory.contains("steel_nails", 75) || !inventory.contains("hammer")) {
+            if (!inventory.contains("plank") || !inventory.contains("steel_nails", 75) || !hasHammer()) {
                 return@objectApproach statement("You don't have the required materials to fix this part of the bridge.")
             }
-            anim("smith_item")
+            anim(hammerAnimation("smith_item", "15121"))
             inventory.remove("plank")
             inventory.remove("steel_nails", 75)
             delay(2)

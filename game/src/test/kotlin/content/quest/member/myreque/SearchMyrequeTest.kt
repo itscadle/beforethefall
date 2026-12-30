@@ -118,6 +118,23 @@ class SearchMyrequeTest : WorldTest() {
     }
 
     @Test
+    fun `A golden hammer can repair the bridge rung`() {
+        val player = createPlayer(Tile(3502, 3427))
+        player.inventory.add("plank", 6)
+        player.inventory.add("steel_nails", 225)
+        player.inventory.add("golden_hammer")
+        val rung = GameObjects.find(Tile(3502, 3428), "swamp_bridge1")
+        player.objectOption(rung, "Walk-here")
+        tick(2)
+        player.dialogueContinue()
+        val broken = GameObjects.find(Tile(3502, 3428), "spooky_tree_base_forbridge")
+        player.objectOption(broken, "Repair")
+        tick(6)
+        assertTrue(player["bridgerung1", false])
+        assertEquals(1, player.inventory.count("golden_hammer"))
+    }
+
+    @Test
     fun `Repairing a rung without the materials tells the player so`() {
         val player = createPlayer(Tile(3502, 3427))
         val rung = GameObjects.find(Tile(3502, 3428), "swamp_bridge1")

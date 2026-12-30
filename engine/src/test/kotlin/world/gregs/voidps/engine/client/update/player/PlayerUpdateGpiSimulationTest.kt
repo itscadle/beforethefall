@@ -29,6 +29,7 @@ internal class PlayerUpdateGpiSimulationTest : KoinMock() {
     private lateinit var mover: Player // "A" - first account, the one walking
     private lateinit var viewer: Player // "B" - second account, receives the updates
     private var moverTile = Tile(3000, 3000)
+    private var viewerTile = Tile(3001, 3000)
     private lateinit var moverVisuals: PlayerVisuals
     private lateinit var viewerVisuals: PlayerVisuals
     private lateinit var viewport: Viewport
@@ -44,7 +45,7 @@ internal class PlayerUpdateGpiSimulationTest : KoinMock() {
         every { mover.index } returns 1
         every { viewer.index } returns 2
         every { mover.tile } answers { moverTile }
-        every { viewer.tile } returns Tile(3001, 3000)
+        every { viewer.tile } answers { viewerTile }
         every { mover.visuals } returns moverVisuals
         every { viewer.visuals } returns viewerVisuals
         every { mover.client } returns null
@@ -135,6 +136,32 @@ internal class PlayerUpdateGpiSimulationTest : KoinMock() {
         assertEquals(true, decoder.local[1], "Mover should be re-added to local view")
     }
 
+    @Test
+    fun `Client decodes own floor change after walking or running to stairs`() {
+        val decoder = ClientGpi(self = 2)
+        decoder.position(2, viewerTile)
+        decoder.position(1, moverTile)
+        tick(decoder)
+        tick(decoder)
+
+        viewerTile = viewerTile.add(1, 0, 1)
+        viewerVisuals.walkStep = 4
+        viewerVisuals.tele = true
+        tick(decoder)
+        assertEquals(viewerTile, decoder.tile(2), "Walking then climbing must include the new plane")
+
+        viewerTile = viewerTile.add(2, 0, -1)
+        viewerVisuals.walkStep = 4
+        viewerVisuals.runStep = 4
+        viewerVisuals.tele = true
+        tick(decoder)
+        assertEquals(viewerTile, decoder.tile(2), "Running then descending must include the new plane")
+
+        viewerTile = Tile(3200, 3200, 0)
+        viewerVisuals.tele = true
+        tick(decoder)
+        assertEquals(viewerTile, decoder.tile(2), "Leaving the house must stay synchronized")
+    }
     private fun tick(decoder: ClientGpi) {
         val sync = viewport.playerChanges
         val updates = viewport.playerUpdates

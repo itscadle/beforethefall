@@ -195,6 +195,7 @@
       name: player.name,
       avatar: webBase ? webBase + API + "/players/" + encodeURIComponent(player.name) + "/avatar/chat.png" : "",
       rights: player.rights,
+      unranked: player.overallRank == null,
       mode: modeLabel(player.mode),
       joined: shortDate(player.joinedAt),
       totalLevel: player.totalLevel,
@@ -218,7 +219,7 @@
   }
 
   var EMPTY_PROFILE = {
-    name: "", avatar: "", rights: "none", mode: "", joined: "—", totalLevel: 0, combat: 0, totalXpLabel: "0",
+    name: "", avatar: "", rights: "none", unranked: false, mode: "", joined: "—", totalLevel: 0, combat: 0, totalXpLabel: "0",
     questPoints: 0, questPointsMax: 1, skills: [], maxedCount: 0,
     xpHistory: [{ t: Date.now(), gains: {} }],
     events: [], quests: [], questTotal: 0, bosses: [], bossKills: 0, milestones: [],
@@ -314,7 +315,7 @@
 
       refreshTopPlayers: function () {
         var self = this;
-        getJson(API + "/hiscores/overall?pageSize=12").then(function (data) {
+        getJson(API + "/players/search?limit=12").then(function (data) {
           self.topPlayers = data.items.map(function (row) {
             return { name: row.name, mode: modeLabel(row.mode), total: fmt(row.totalLevel) };
           });
@@ -330,7 +331,7 @@
         params.set("limit", "8");
         getJson(API + "/players/search?" + params.toString()).then(function (data) {
           self.searchResults = data.items.map(function (p) {
-            return { name: p.name, meta: modeLabel(p.mode) + (p.rank ? " · rank " + fmt(p.rank) : ""), total: fmt(p.totalLevel) };
+            return { name: p.name, meta: modeLabel(p.mode) + (p.rank ? " · rank " + fmt(p.rank) : " · unranked"), total: fmt(p.totalLevel) };
           });
         }).catch(function () { self.searchResults = []; });
       },

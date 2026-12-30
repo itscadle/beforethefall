@@ -1,0 +1,80 @@
+/* Optional, locally supplied historical artwork. No network requests or bundled art. */
+html[data-theme="classic"] body:has(.classic-shell) > div {
+  background: url("../classic-art/head.jpg") center top / 1758px auto no-repeat, url("../classic-art/body.png") center top repeat, #16262a !important;
+}
+.classic-wordmark { display:none; }
+.classic-actionbar { background:transparent; border:0; box-shadow:none; }
+.classic-play { top:8px; background:url("../classic-art/play.jpg") left top no-repeat; border:0; box-shadow:none; }
+.classic-play:hover,.classic-play:focus-visible { background-position:right top; filter:none; }
+.classic-play span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+.classic-count,.classic-search { top:42px; border:0; background:transparent; }
+.classic-search { border:1px solid #5e5d58; background:#171717; } .classic-search button { width:21px; background:url("../classic-art/search.jpg") left top no-repeat; color:transparent; }
+.classic-menu { background: url("../classic-art/menu.png") center center / 766px 27px no-repeat; border:0; padding-inline:10%; }
+.classic-menu-link { background:url("../classic-art/menu-buttons.png") left top / 184px 273px no-repeat; background-size:184px 273px; border:1px solid #c1b9a6; padding:2px; color:#f5d838; }
+.classic-menu-link:hover,.classic-menu-link:focus-visible,.classic-menu-item:focus-within > .classic-menu-link { background:linear-gradient(#ffec8d,#c58e0f); }
+.classic-parchment { border:3px ridge #cfc8b7; background:url("../classic-art/page-head.png") center top / 100% auto no-repeat, url("../classic-art/page-body.jpg") center top / 100% auto repeat-y, #d8d1bf; }
+.classic-news { background:linear-gradient(#bba16a24,#bba16a24),url("../classic-art/news.jpg") left top / 100% 100% no-repeat; background-color:#e6d6b8; background-blend-mode:multiply; }
+.classic-tabs button { background:url("../classic-art/news-tabs.png") left top no-repeat; background-size:300px 44px; border:0; width:150px; max-width:33%; color:#f4dfc4; }
+.classic-tabs button[aria-pressed="true"] { background-position:right top; }
+.classic-story-featured { background:url("../classic-art/news-item.jpg") left top / cover no-repeat; background-color:#eedfc5; background-blend-mode:multiply; }
+.classic-feature { background:url("../classic-art/feature.jpg") left top no-repeat; background-color:#eadcc1; background-blend-mode:multiply; border:0; }
+.classic-feature:hover { background-position:right top; }
+.classic-feature-image { clip-path:none; width:136px; flex:0 0 136px; background:url("../classic-art/features.jpg") left var(--feature-offset) no-repeat; }
+.classic-feature:hover .classic-feature-image { background-position:left calc(var(--feature-offset) - 94px); }
+.classic-feature-image img { visibility:hidden; }
+.classic-feature-copy { padding-left:8px; padding-right:6px; position:relative; }
+.classic-feature-copy h2 { border-bottom:0; margin-top:4px; margin-bottom:10px; margin-left:0; padding-bottom:4px; font-size:12px; white-space:nowrap; line-height:1.1; }
+.classic-feature-copy p { margin-top:9px; padding-right:8px; }
+.classic-small-panel { background:linear-gradient(115deg,#fff8e752,#c6b58e42),url("../classic-art/page-body.jpg") center top / 100% auto repeat-y; background-color:#eadcc1; }
+@media (max-width:680px) {
+  html[data-theme="classic"] body:has(.classic-shell) > div { background-size:1000px auto, auto !important; }
+  .classic-wordmark { display:flex; font-size:36px; top:68px; }
+  .classic-wordmark img { width:30px;height:30px; }
+  .classic-actionbar { background:linear-gradient(#696969,#1c1c1c); }
+  .classic-count,.classic-search { top:54px; }
+  .classic-menu { padding-inline:4px; background:linear-gradient(#333,#111); }
+  .classic-feature-image { flex:0 0 42%; width:42%; background-position:center var(--feature-offset); }
+}
+
+/* Maintain readable dark ink even if a browser's preferred theme is dark. */
+.classic-news .classic-story h3 a, .classic-feature .classic-feature-copy h2 { color:#641f15 !important; }
+.classic-story p, .classic-feature .classic-feature-copy p { color:#302015 !important; }
+.classic-small-panel a, .classic-more { color:#512315 !important; }
+
+.classic-wordmark.classic-custom-logo { display:flex; }
+
+/* Keep the archival artwork without overlapping the operator's wordmark on phones. */
+@media (max-width:680px) {
+  html[data-theme="classic"] body:has(.classic-shell) > div {
+    background-size:900px auto, auto !important;
+  }
+  .classic-wordmark { display:flex; top:76px; font-size:clamp(19px,5.8vw,26px); }
+  .classic-wordmark:not(.classic-custom-logo) img { display:none; }
+  .classic-wordmark.classic-custom-logo { top:72px; }
+  .classic-wordmark.classic-custom-logo img { max-height:41px; }
+  .classic-actionbar { background:linear-gradient(#57524a,#191715); border:2px ridge #8d8579; }
+  .classic-count,.classic-search { top:61px; border:1px inset #69645c; background:#1c1a16; }
+  .classic-search button { background:#d4c6a6 url("../classic-art/search.jpg") left center / auto 100% no-repeat; color:transparent; }
+  .classic-menu { padding-inline:4px; background:linear-gradient(#3e3b36,#151413); }
+  .classic-menu-link { background:linear-gradient(#504943,#151412); padding:4px; }
+  .classic-tabs button { background:linear-gradient(#4f4840,#181715); text-shadow:0 1px #111; border:2px ridge #a19583; }
+  .classic-tabs button[aria-pressed="true"] { background:linear-gradient(#6d2014,#330d09); }
+  .classic-news { background:linear-gradient(125deg,#d8c9a6,#e7ddc4); }
+  .classic-feature,.classic-feature:hover {
+    background:linear-gradient(110deg,#d1c3a8,#eee4ce);
+    border:1px solid #b9aa8f; box-shadow:inset 0 0 5px #b6aa91;
+  }
+  .classic-feature-image { flex:0 0 120px; width:120px; background-position:left var(--feature-offset); }
+  .classic-feature-copy { padding:8px 10px; }
+  .classic-feature-copy h2 {
+    font-size:15px; line-height:1.15; margin:0 0 5px; padding:0 5px 5px 0;
+    white-space:normal; border-bottom:2px solid #8b3020;
+  }
+  .classic-feature-copy p { margin:0; padding:0; }
+}
+
+@media (max-width:680px) {
+  /* Show exactly one 94px frame of the historical feature sprite sheet. */
+  .classic-feature-image { height:94px; max-height:94px; background-repeat:no-repeat; overflow:hidden; }
+  .classic-feature-image img { display:none; }
+}

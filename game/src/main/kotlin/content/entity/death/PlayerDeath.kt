@@ -258,7 +258,7 @@ class PlayerDeath : Script {
         }
         for (npc in NPCs.at(tile)) {
             if (Target.attackable(source, npc, message = false, deathPrayer = true)) {
-                npc.directHit(source, random.nextInt(maxHit), deathPrayer = true)
+                npc.directHit(source, Target.damageLimitModifiers(source, npc, random.nextInt(maxHit)), deathPrayer = true)
             }
         }
     }

@@ -1,5 +1,6 @@
 package world.gregs.voidps.web
 
+import io.ktor.server.application.ServerReady
 import io.ktor.server.application.install
 import io.ktor.server.application.log
 import io.ktor.server.cio.CIO
@@ -71,8 +72,9 @@ class WebServer(
         }
     }
 
-    fun start() {
-        embeddedServer.start(wait = true)
+    fun start(wait: Boolean = true, onReady: () -> Unit = {}) {
+        embeddedServer.monitor.subscribe(ServerReady) { onReady() }
+        embeddedServer.start(wait)
     }
 
     fun stop() {

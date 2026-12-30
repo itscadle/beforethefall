@@ -595,6 +595,12 @@ wander_range = 2
 #[.287]
 #wander_range = 0
 
+[.chicken_draynor]
+wander_range = 1
+
+[.ernest]
+wander_range = 0
+
 [.chicken_draynor_2]
 wander_range = 1
 
@@ -52165,4 +52171,29 @@ wander_range = 0
 wander_range = 0
 
 [.leprechaun_panic]
+wander_range = 0
+
+[.nex]
+max_range = 40
+
+[.nex_soul_split]
+max_range = 40
+
+[.nex_deflect_melee]
+max_range = 40
+
+[.fumus]
+max_range = 14
+wander_range = 0
+
+[.umbra]
+max_range = 14
+wander_range = 0
+
+[.cruor]
+max_range = 14
+wander_range = 0
+
+[.glacies]
+max_range = 14
 wander_range = 0

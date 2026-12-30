@@ -32,7 +32,12 @@ object Website {
         }
     }
 
-    fun homePage(): String = voidPage(
+    fun homePage(): String = when (SiteTheme.configured()) {
+        SiteTheme.MODERN -> modernHomePage()
+        SiteTheme.CLASSIC -> ClassicWebsite.homePage()
+    }
+
+    private fun modernHomePage(): String = voidPage(
         title = "Void",
         description = "Void is an open-source emulation server for the 2011 RuneScape era.",
         data = "{ world: 9 }",

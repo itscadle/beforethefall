@@ -74,7 +74,8 @@ data class BossTimeLeaderboard(val boss: String, val bossName: String, val pagin
 
 @Serializable
 data class FloorTimeRow(
-    val rank: Int,
+    /** Null for a personal completion by an account ineligible for competitive Hiscores. */
+    val rank: Int?,
     val name: String,
     val floor: Int,
     val size: String,

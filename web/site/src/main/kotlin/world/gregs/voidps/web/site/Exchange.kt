@@ -94,9 +94,9 @@ object Exchange {
      * page uses — the 36x32 sprite is left-aligned so the extra 4px is trimmed off the right. Falls back to the category code when there's no sprite
      * or it fails to load. [row] is the Alpine expression for the item row.
      */
-    private fun itemTile(row: String, scale: Int = 1): String = """<div style="box-sizing:content-box;width:${32 * scale}px;height:${32 * scale}px;flex:none;display:flex;align-items:center;justify-content:flex-start;overflow:hidden;background:var(--surface-inset);border:1px solid var(--border-strong);border-radius:var(--radius-xs);box-shadow:var(--bevel-down)">""" +
-        """<img x-show="$row.icon && !$row.iconMissing" :src="$row.icon" :alt="$row.name" @error="$row.iconMissing = true" width="${36 * scale}" height="${32 * scale}" style="flex:none;max-width:none">""" +
-        """<span x-show="!$row.icon || $row.iconMissing" style="width:100%;text-align:center;font:var(--type-code);font-size:var(--text-3xs);color:var(--text-faint)" x-text="$row.code"></span>""" +
+    private fun itemTile(row: String, scale: Int = 1): String = """<div x-data="{ badIcon: null }" style="box-sizing:content-box;width:${32 * scale}px;height:${32 * scale}px;flex:none;display:flex;align-items:center;justify-content:flex-start;overflow:hidden;background:var(--surface-inset);border:1px solid var(--border-strong);border-radius:var(--radius-xs);box-shadow:var(--bevel-down)">""" +
+        """<img x-show="$row.icon && badIcon !== $row.icon" :src="$row.icon" :alt="$row.name" @error="badIcon = $row.icon" width="${36 * scale}" height="${32 * scale}" style="flex:none;max-width:none">""" +
+        """<span x-show="!$row.icon || badIcon === $row.icon" style="width:100%;text-align:center;font:var(--type-code);font-size:var(--text-3xs);color:var(--text-faint)" x-text="$row.code"></span>""" +
         """</div>"""
 
     private fun DIV.rowListTemplate(listExpr: String) {
@@ -107,7 +107,7 @@ object Exchange {
                   <div @click="open(r.id)" style="display:grid;grid-template-columns:34px minmax(0,1fr) auto;align-items:center;gap:14px;padding:var(--space-5) var(--space-6);border-bottom:1px solid var(--umber-900);cursor:pointer;transition:background var(--dur-fast) var(--ease-standard)">
                     ${itemTile("r")}
                     <div style="display:flex;flex-direction:column;gap:var(--space-2);min-width:0">
-                      <span style="font:var(--weight-semibold) var(--text-base)/1.2 var(--font-ui);color:var(--text-strong);white-space:nowrap;overflow:hidden;text-overflow:ellipsis" x-text="r.name"></span>
+                      <span style="font:var(--weight-semibold) var(--text-base)/1.2 var(--font-ui);color:var(--text-strong);white-space:normal;overflow-wrap:anywhere" x-text="r.name"></span>
                       <span style="font:var(--type-body-sm);font-size:var(--text-xs);color:var(--text-faint)" x-text="r.cat"></span>
                     </div>
                     <div style="display:flex;flex-direction:column;gap:var(--space-2);align-items:flex-end">
@@ -425,7 +425,7 @@ object Exchange {
                             <template x-for="r in related" :key="r.id">
                               <div @click="open(r.id)" style="display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:var(--space-5);align-items:center;padding:var(--space-5) var(--space-6);border-bottom:1px solid var(--umber-900);cursor:pointer">
                                 ${itemTile("r")}
-                                <span style="font:var(--type-body-sm);color:var(--text-strong);white-space:nowrap;overflow:hidden;text-overflow:ellipsis" x-text="r.name"></span>
+                                <span style="font:var(--type-body-sm);color:var(--text-strong);white-space:normal;overflow-wrap:anywhere" x-text="r.name"></span>
                                 <span :style="{ color: r.deltaColor }" style="font:var(--type-code);font-size:var(--text-xs)" x-text="r.delta"></span>
                               </div>
                             </template>

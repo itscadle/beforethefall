@@ -254,7 +254,8 @@ class PlayerUpdateTask {
             return if (flag != 0) LocalChange.Update else LocalChange.None
         }
 
-        if (player.visuals.walkStep != -1) {
+        // Walking and running packets cannot carry a plane change.
+        if (delta.level == 0 && player.visuals.walkStep != -1) {
             if (player.visuals.runStep != -1 && getRunIndex(delta) != -1) {
                 return LocalChange.Run
             }

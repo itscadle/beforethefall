@@ -37,7 +37,7 @@ window.voidBx = function (el, on, whenTrue, whenFalse) {
       complexity: row.complexity,
       party: row.partySize === 1 ? 'Solo' : row.partySize + ' players',
       time: time(row.timeSeconds),
-      rank: '#' + window.voidFmt(row.rank),
+      rank: row.rank == null ? 'Unranked' : '#' + window.voidFmt(row.rank),
     });
   };
 
@@ -218,12 +218,13 @@ window.playApp = function () {
       }
       window.voidClientLaunched = true;
       var self = this;
-      window.voidWorldWeb(number).then(function (base) {
-        if (!base) {
+      window.voidWorldClientConfig(number).then(function (world) {
+        if (!world) {
           self.status = 'World ' + number + ' has no web address to play from.';
           return;
         }
-        window.CONFIG = { url: base.replace(/^http/i, 'ws') + '/proxy' };
+        var base = world.base;
+        window.CONFIG = world.config;
         voidClientViewport();
         var script = document.createElement('script');
         script.src = base + '/play/void-client.js';

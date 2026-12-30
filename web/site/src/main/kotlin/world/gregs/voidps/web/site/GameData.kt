@@ -1,5 +1,6 @@
 package world.gregs.voidps.web.site
 
+import world.gregs.voidps.engine.data.definition.BossEncounters
 import world.gregs.voidps.engine.data.definition.NPCDefinitions
 import world.gregs.voidps.engine.entity.character.player.skill.Skill
 
@@ -11,9 +12,7 @@ import world.gregs.voidps.engine.entity.character.player.skill.Skill
 class GameData {
 
     /** Boss id (matches the npc definition id kills/records are keyed by) to display name. */
-    val bosses = NPCDefinitions.definitions
-        .filter { it.getOrNull<Set<String>>("categories")?.contains("boss") == true }
-        .map { Pair(it.stringId, it.name) }
+    val bosses = BossEncounters.worldBosses()
 
     /** Dungeoneering boss id (shared by every tier, see `KillTracker.dungeoneeringBossKey`) to display name. */
     val dungeoneeringBosses = NPCDefinitions.definitions

@@ -73,6 +73,11 @@ activity = "barbarian_assault"
 builds = [["bot_builds.barbarian_assault", 1]]
 combat_style = "rapid"
 
+[.nex_ranger]
+activity = "nex_team"
+builds = [["bot_builds.nex_ranger", 1]]
+combat_style = "rapid"
+
 [bot_builds]
 # Unique id of the build row.
 row_id = "string"
@@ -276,3 +281,14 @@ ranged = [85, 99]
 defence = [85, 99]
 constitution = [90, 99]
 prayer = [70, 99]
+
+[.nex_ranger]
+attack = [99, 99]
+strength = [99, 99]
+defence = [99, 99]
+ranged = [99, 99]
+magic = [99, 99]
+constitution = [99, 99]
+prayer = [99, 99]
+herblore = [99, 99]
+summoning = [99, 99]

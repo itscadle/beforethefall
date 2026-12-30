@@ -3,6 +3,7 @@ package world.gregs.voidps.web.hiscores
 import world.gregs.voidps.engine.data.PlayerSave
 import world.gregs.voidps.engine.data.RecentEvent
 import world.gregs.voidps.engine.data.Storage
+import world.gregs.voidps.engine.data.definition.BossEncounters
 import world.gregs.voidps.engine.data.definition.NPCDefinitions
 import world.gregs.voidps.engine.data.definition.QuestDefinitions
 import world.gregs.voidps.engine.entity.character.player.skill.Skill
@@ -34,25 +35,24 @@ class HiscoresService(
         .filter { it.getOrNull<Set<String>>("categories")?.contains("dungeoneering_boss") == true }
         .associate { dungeoneeringBossKey(it.name) to it.name }
 
-    val bosses = NPCDefinitions.definitions
-        .filter { it.getOrNull<Set<String>>("categories")?.contains("boss") == true }
-        .associate { it.stringId to it.name } + dungeoneeringBosses
+    val bosses = BossEncounters.worldBosses().toMap() + dungeoneeringBosses
 
     private val snapshot = PeriodicSnapshot("hiscores", refreshMillis) { rank(storage.accounts()) }
 
     private class Profile(
         val save: PlayerSave,
-        val overallRank: Int,
+        val overallRank: Int?,
         val skillRanks: Map<Skill, Int>,
         val bossRanks: Map<String, Int>,
         /** The account's fastest completion of each floor and its rank on that floor's unfiltered leaderboard. */
         val floors: Map<Int, RankedFloorTime>,
     )
 
-    private class RankedFloorTime(val time: FloorTime, val rank: Int)
+    private class RankedFloorTime(val time: FloorTime, val rank: Int?)
 
     private class Rankings(
         val overall: List<Pair<PlayerSave, Int>>,
+        val allProfiles: List<Profile>,
         val skills: Map<Skill, List<Pair<PlayerSave, Int>>>,
         val bossKills: Map<String, List<Pair<PlayerSave, Int>>>,
         /** Every recorded (account, team size, millis) per boss, fastest first. */
@@ -69,8 +69,10 @@ class HiscoresService(
     }
 
     private fun rank(loaded: List<PlayerSave>): Rankings {
-        val accounts = loaded.map { it.slim() }
-        val overall = rankOverall(accounts)
+        val now = Instant.now().epochSecond
+        val allAccounts = orderOverall(loaded.map { it.slim() })
+        val accounts = allAccounts.filter { it.eligibleForHiscores(now) }
+        val overall = accounts.mapIndexed { index, save -> save to index + 1 }
         val skills = Skill.all.associateWith { skill ->
             accounts
                 .sortedWith(compareByDescending<PlayerSave> { it.skillXp(skill) }.thenBy { it.displayName().lowercase() })
@@ -107,14 +109,27 @@ class HiscoresService(
                 floorBests.getOrPut(entry.save) { mutableMapOf() }.putIfAbsent(entry.floor, RankedFloorTime(entry, index + 1))
             }
         }
+        val overallRanks = IdentityHashMap<PlayerSave, Int>()
+        overall.forEach { (save, rank) -> overallRanks[save] = rank }
         val profiles = HashMap<String, Profile>()
-        for ((save, rank) in overall) {
-            val profile = Profile(save, rank, skillRanks[save] ?: emptyMap(), bossRanks[save] ?: emptyMap(), floorBests[save] ?: emptyMap())
+        val allProfiles = allAccounts.map { save ->
+            val rank = overallRanks[save]
+            // Ineligible accounts still have personal bests, but no competitive floor rank.
+            val floors = if (rank != null) {
+                floorBests[save] ?: emptyMap()
+            } else {
+                save.records.mapNotNull { (key, millis) -> floorTime(save, key, millis) }
+                    .sortedBy { it.millis }
+                    .groupBy { it.floor }
+                    .mapValues { RankedFloorTime(it.value.first(), null) }
+            }
+            val profile = Profile(save, rank, skillRanks[save] ?: emptyMap(), bossRanks[save] ?: emptyMap(), floors)
             profiles.putIfAbsent(save.displayName().lowercase(), profile)
             profiles.putIfAbsent(save.name.lowercase(), profile)
+            profile
         }
-        val byName = accounts.sortedBy { it.displayName().lowercase() }
-        return Rankings(overall, skills, bossKills, bossTimes, floorTimes, byName, profiles, Instant.now().toString())
+        val byName = allAccounts.sortedBy { it.displayName().lowercase() }
+        return Rankings(overall, allProfiles, skills, bossKills, bossTimes, floorTimes, byName, profiles, Instant.now().toString())
     }
 
     /** Every account in the snapshot ordered by display name; see [slim] for what's left out. */
@@ -169,24 +184,26 @@ class HiscoresService(
     }
 
     fun bossKills(bossId: String, mode: String?, page: Int, pageSize: Int): BossKillLeaderboard? {
-        val name = bosses[bossId] ?: return null
-        val filtered = filterByModeAndName(snapshot.get().bossKills[bossId] ?: emptyList(), mode, null)
+        val encounter = BossEncounters.canonicalId(bossId)
+        val name = bosses[encounter] ?: return null
+        val filtered = filterByModeAndName(snapshot.get().bossKills[encounter] ?: emptyList(), mode, null)
         val (from, to) = window(filtered.size, page, pageSize)
         return BossKillLeaderboard(
-            boss = bossId,
+            boss = encounter,
             bossName = name,
             pagination = Pagination.of(page, pageSize, filtered.size),
-            items = filtered.subList(from, to).map { (save, rank) -> BossKillRow(rank = rank, name = save.displayName(), kills = save.bossKills(bossId)) },
+            items = filtered.subList(from, to).map { (save, rank) -> BossKillRow(rank = rank, name = save.displayName(), kills = save.bossKills(encounter)) },
         )
     }
 
     fun bossTimes(bossId: String, teamSize: String?, page: Int, pageSize: Int): BossTimeLeaderboard? {
-        val name = bosses[bossId] ?: return null
+        val encounter = BossEncounters.canonicalId(bossId)
+        val name = bosses[encounter] ?: return null
         val sizes = if (teamSize == null || teamSize == "all") TEAM_SIZES else listOfNotNull(teamSize.toIntOrNull()?.takeIf { it in TEAM_SIZES })
-        val entries = (snapshot.get().bossTimes[bossId] ?: emptyList()).filter { it.second in sizes }
+        val entries = (snapshot.get().bossTimes[encounter] ?: emptyList()).filter { it.second in sizes }
         val (from, to) = window(entries.size, page, pageSize)
         return BossTimeLeaderboard(
-            boss = bossId,
+            boss = encounter,
             bossName = name,
             pagination = Pagination.of(page, pageSize, entries.size),
             items = entries.subList(from, to).mapIndexed { index, (save, size, millis) ->
@@ -237,13 +254,18 @@ class HiscoresService(
         }
     }
 
-    fun searchPlayers(query: String?, limit: Int): List<PlayerSuggestion> {
+    /** Public profile discovery includes unranked accounts; competitive compare only requests ranked players. */
+    fun searchPlayers(query: String?, limit: Int, rankedOnly: Boolean = false): List<PlayerSuggestion> {
         val q = query?.trim()?.lowercase()
-        return snapshot.get().overall
+        return snapshot.get().allProfiles
             .asSequence()
-            .filter { (save, _) -> q.isNullOrEmpty() || save.displayName().lowercase().contains(q) }
+            .filter { !rankedOnly || it.overallRank != null }
+            .filter { q.isNullOrEmpty() || it.save.displayName().lowercase().contains(q) }
             .take(limit)
-            .map { (save, rank) -> PlayerSuggestion(name = save.displayName(), rank = rank, totalLevel = save.totalLevel(), totalXp = save.totalXp(), mode = save.mode()) }
+            .map { profile ->
+                val save = profile.save
+                PlayerSuggestion(name = save.displayName(), rank = profile.overallRank, totalLevel = save.totalLevel(), totalXp = save.totalXp(), mode = save.mode())
+            }
             .toList()
     }
 
@@ -377,8 +399,8 @@ class HiscoresService(
         val profileB = rankings.find(nameB) ?: return null
         val a = profileA.save
         val b = profileB.save
-        val rankA = profileA.overallRank
-        val rankB = profileB.overallRank
+        val rankA = profileA.overallRank ?: return null
+        val rankB = profileB.overallRank ?: return null
         val bossKillsA = bosses.keys.sumOf { a.bossKills(it) }
         val bossKillsB = bosses.keys.sumOf { b.bossKills(it) }
 
@@ -464,9 +486,8 @@ class HiscoresService(
         )
     }
 
-    private fun rankOverall(accounts: List<PlayerSave>): List<Pair<PlayerSave, Int>> = accounts
+    private fun orderOverall(accounts: List<PlayerSave>): List<PlayerSave> = accounts
         .sortedWith(compareByDescending<PlayerSave> { it.totalXp() }.thenByDescending { it.totalLevel() }.thenBy { it.displayName().lowercase() })
-        .mapIndexed { index, save -> save to index + 1 }
 
     private fun filterByModeAndName(ranked: List<Pair<PlayerSave, Int>>, mode: String?, query: String?): List<Pair<PlayerSave, Int>> {
         val q = query?.trim()?.lowercase()
@@ -500,7 +521,7 @@ class HiscoresService(
         private val FLOOR_RECORD = Regex("dungeoneering_floor_(\\d+)_(small|medium|large)_c(\\d)(_duo|_trio|_quad|_mass)?")
 
         internal class FloorTime(val save: PlayerSave, val floor: Int, val size: String, val complexity: Int, val partySize: Int, val millis: Int) {
-            fun row(rank: Int) = FloorTimeRow(rank, save.displayName(), floor, size, complexity, partySize, millis / 1000.0)
+            fun row(rank: Int?) = FloorTimeRow(rank, save.displayName(), floor, size, complexity, partySize, millis / 1000.0)
         }
 
         private fun floorTime(save: PlayerSave, key: String, millis: Int): FloorTime? {
@@ -553,15 +574,21 @@ class HiscoresService(
 
         internal fun PlayerSave.totalXp(): Long = Skill.all.sumOf { skillXp(it) }
 
-        internal fun PlayerSave.bossKills(id: String): Int = kills[id] ?: 0
+        internal fun PlayerSave.bossKills(id: String): Int = BossEncounters.variantIds(id).sumOf { kills[it] ?: 0 }
 
         internal fun PlayerSave.bossTimeMillis(bossId: String, teamSize: Int): Int? {
-            val key = if (teamSize == 1) bossId else (TEAM_SUFFIXES.firstOrNull { it.first == teamSize }?.second?.let { "$bossId$it" } ?: return null)
-            return records[key]
+            val suffix = if (teamSize == 1) "" else (TEAM_SUFFIXES.firstOrNull { it.first == teamSize }?.second ?: return null)
+            return BossEncounters.variantIds(bossId).mapNotNull { records["$it$suffix"] }.minOrNull()
         }
 
         /** "none", "mod" or "admin" - mirrors [world.gregs.voidps.engine.entity.character.player.PlayerRights]. */
         internal fun PlayerSave.rights(): String = (variables["rights"] as? String) ?: "none"
+
+        /** Mirrors the native login ban timestamp; the permanent-ban value is Int.MAX_VALUE. */
+        internal fun PlayerSave.eligibleForHiscores(now: Long): Boolean {
+            val bannedUntil = (variables["banned_until"] as? Number)?.toLong() ?: 0L
+            return !rights().equals("admin", ignoreCase = true) && bannedUntil <= now
+        }
 
         private fun PlayerSave.questVariable(id: String): String = variables[id] as? String ?: "unstarted"
 

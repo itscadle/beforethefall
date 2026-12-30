@@ -141,6 +141,9 @@ class TaskList : Script {
         }
         player["task_progress_current"] = completed
         player["task_progress_total"] = total
+        // The default zero is not stored or transmitted by set on a fresh client.
+        if (completed == 0) player.sendVariable("task_progress_current")
+        if (total == 0) player.sendVariable("task_progress_total")
     }
 
     /*

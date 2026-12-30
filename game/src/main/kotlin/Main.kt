@@ -1,5 +1,6 @@
 import com.github.michaelbull.logging.InlineLogger
 import content.entity.obj.ObjectTeleports
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -32,7 +33,7 @@ import world.gregs.voidps.web.WebServer
 import java.nio.file.Paths
 import java.util.*
 import kotlin.concurrent.thread
-import kotlin.io.path.exists
+import kotlin.io.path.isRegularFile
 import kotlin.system.exitProcess
 
 /**
@@ -69,14 +70,8 @@ object Main {
         }
 
         // Web server
-        var site: Job? = null
-        if (Settings["web.server.enabled", false]) {
-            site = webServer(port, cache)
-            if (site == null) {
-                server.stop()
-                return
-            }
-            AuditLog.info("web online")
+        val site = startOptionalWebsite(Settings["web.server.enabled", false]) {
+            webServer(port, cache)
         }
 
         // Login server
@@ -101,6 +96,24 @@ object Main {
                 site?.cancel()
                 AuditLog.info("game offline")
             }
+        }
+    }
+
+    /**
+     * The website is optional: configuration or listener failures must not prevent gameplay.
+     * Cancellation is still propagated normally when the existing shutdown path cancels the job.
+     */
+    internal fun <T> startOptionalWebsite(enabled: Boolean, start: () -> T?): T? {
+        if (!enabled) {
+            return null
+        }
+        return try {
+            start()
+        } catch (ex: CancellationException) {
+            throw ex
+        } catch (ex: Exception) {
+            logger.error(ex) { "Error starting optional webserver; game server will continue." }
+            null
         }
     }
 
@@ -196,17 +209,23 @@ object Main {
     @Suppress("HttpUrlsUsage")
     private fun webServer(port: Int, cache: Cache): Job? {
         val path = Paths.get(Settings["web.client.path", ""])
-        if (!path.exists()) {
-            logger.error { "No webclient file found at path: $path" }
-            return null
+        val webclient = if (path.isRegularFile()) {
+            path
+        } else {
+            logger.warn { "No webclient file found at path: $path; webclient disabled." }
+            null
         }
         val webPort = Settings["web.server.port"].toInt()
         val address = "localhost"
-        val webServer = WebServer(path, webPort, address, port, get<Storage>(), get<QuestDefinitions>(), cache)
+        val webServer = WebServer(webclient, webPort, address, port, get<Storage>(), get<QuestDefinitions>(), cache)
         val scope = CoroutineScope(Dispatchers.IO)
         return scope.launch {
-            logger.info { "Webserver online at http://$address:$webPort/" }
-            webServer.start()
+            startOptionalWebsite(true) {
+                webServer.start {
+                    logger.info { "Webserver online at http://$address:$webPort/" }
+                    AuditLog.info("web online")
+                }
+            }
         }
     }
 }

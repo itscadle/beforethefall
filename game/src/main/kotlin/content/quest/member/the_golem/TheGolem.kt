@@ -7,6 +7,7 @@ import content.entity.player.inv.item.addOrDrop
 import content.quest.messageScroll
 import content.quest.questJournal
 import content.quest.questStage
+import content.skill.smithing.hasHammer
 import world.gregs.voidps.engine.Script
 import world.gregs.voidps.engine.client.message
 import world.gregs.voidps.engine.data.definition.VariableDefinitions
@@ -110,7 +111,7 @@ class TheGolem : Script {
             tele(2721, 4911)
         }
 
-        itemOnObjectOperate("hammer,chisel", "golem_throne_withgems,golem_throne_nogems") {
+        itemOnObjectOperate("hammer,golden_hammer,chisel", "golem_throne_withgems,golem_throne_nogems") {
             removeThroneGems()
         }
 
@@ -194,7 +195,7 @@ class TheGolem : Script {
             message("You have already removed the gems from the throne.")
             return
         }
-        if (!inventory.contains("hammer") || !inventory.contains("chisel")) {
+        if (!hasHammer() || !inventory.contains("chisel")) {
             message("You'll need a hammer as well as a chisel to get the gems.")
             return
         }

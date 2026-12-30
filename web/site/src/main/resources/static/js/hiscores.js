@@ -477,6 +477,16 @@
           getJson(API + "/players/" + encoded + "/dungeoneering").catch(function () { return { floorsCleared: 0, items: [] }; }),
         ]).then(function (results) {
           var profile = results[0], skills = results[1], bosses = results[2], floors = results[3];
+          if (profile.overallRank == null) {
+            if (self.view === "player" && self.profile === name) {
+              self.view = "overall";
+              self.profile = "";
+              var state = self.historyState();
+              history.replaceState(state, "", urlFor(state));
+              self.loadView();
+            }
+            return;
+          }
           self.profileFloors = floors.items.map(window.voidFloorRow);
           self.profileFloorsCleared = floors.floorsCleared;
           self.profilePlayer = {
@@ -515,7 +525,7 @@
         var other = side === "a" ? this.nameB : this.nameA;
         clearTimeout(this.comboTimer);
         this.comboTimer = setTimeout(function () {
-          var params = new URLSearchParams({ limit: 25 });
+          var params = new URLSearchParams({ limit: 25, rankedOnly: "true" });
           if (q) params.set("q", q);
           getJson(API + "/players/search?" + params).then(function (data) {
             self.comboItems[side] = data.items

@@ -15,18 +15,25 @@ fun voidPage(
     cssPath: String = "${assetPrefix}style/base.css",
     alpineVersion: String = "3.14.1",
     data: String = "{}",
+    theme: SiteTheme = SiteTheme.configured(),
     head: HEAD.() -> Unit = {},
     body: DIV.() -> Unit,
 ): String = StringBuilder().appendHTML().html {
     lang = "en"
+    if (theme == SiteTheme.CLASSIC) {
+        attributes["data-theme"] = "classic"
+    }
     head {
         meta(charset = "utf-8")
         meta(name = "viewport", content = "width=device-width, initial-scale=1")
-        title(title)
-        if (description != null) {
-            meta(name = "description", content = description)
+        if (theme == SiteTheme.CLASSIC) {
+            meta(name = "color-scheme", content = "light")
         }
-        link(rel = "icon", type = "image/svg+xml", href = "${assetPrefix}void-mark-dark.svg")
+        title(SiteContent.title(title))
+        if (description != null) {
+            meta(name = "description", content = if (title == "Void" || title == "Void - 2011") SiteContent.current.description ?: description else description)
+        }
+        link(rel = "icon", href = assetPrefix + SiteContent.image(SiteContent.current.favicon, "void-mark-dark.svg"))
         link(rel = "stylesheet", href = cssPath)
         script(src = "${assetPrefix}js/void.js") {}
         script(src = "${assetPrefix}js/worlds.js") {}
@@ -34,6 +41,12 @@ fun voidPage(
             attributes["defer"] = ""
         }
         head()
+        if (theme == SiteTheme.CLASSIC) {
+            link(rel = "stylesheet", href = "${assetPrefix}style/classic.css")
+            if (ClassicArt.configured() != null) {
+                link(rel = "stylesheet", href = "${assetPrefix}style/classic-art.css")
+            }
+        }
     }
     body {
         div {

@@ -137,5 +137,11 @@ window.voidToggleDocsSection = function (btn) {
         results.hidden = true;
       }
     });
+    // Search links from the classic home page use the existing generated docs index.
+    var initialQuery = new URLSearchParams(window.location.search).get('q');
+    if (initialQuery) {
+      input.value = initialQuery;
+      input.dispatchEvent(new Event('input'));
+    }
   });
 })();

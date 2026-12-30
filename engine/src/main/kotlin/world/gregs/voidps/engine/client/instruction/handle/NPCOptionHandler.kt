@@ -49,7 +49,7 @@ class NPCOptionHandler : InstructionHandler<InteractNPC>() {
             return true
         }
         if (player.hasClock("stunned")) {
-            player.message("You're stunned!", ChatType.Filter)
+            player.message("You're stunned.", ChatType.Filter)
             return false
         }
         player.closeInterfaces()

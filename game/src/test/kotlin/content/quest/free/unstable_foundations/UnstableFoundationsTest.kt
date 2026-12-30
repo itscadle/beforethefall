@@ -23,6 +23,7 @@ import skipDialogues
 import world.gregs.voidps.engine.client.instruction.InstructionHandlers
 import world.gregs.voidps.engine.client.ui.close
 import world.gregs.voidps.engine.client.ui.open
+import world.gregs.voidps.engine.client.variable.PlayerVariables
 import world.gregs.voidps.engine.data.AccountManager
 import world.gregs.voidps.engine.entity.character.move.tele
 import world.gregs.voidps.engine.entity.character.npc.NPCs
@@ -37,8 +38,10 @@ import world.gregs.voidps.network.client.instruction.CameraMoved
 import world.gregs.voidps.network.client.instruction.FinishRegionLoad
 import world.gregs.voidps.network.login.protocol.encode.arrowHint
 import world.gregs.voidps.network.login.protocol.encode.interfaceItem
+import world.gregs.voidps.network.login.protocol.encode.interfaceVisibility
 import world.gregs.voidps.network.login.protocol.encode.playSpeech
 import world.gregs.voidps.network.login.protocol.encode.sendScript
+import world.gregs.voidps.network.login.protocol.encode.sendVarc
 import world.gregs.voidps.network.login.protocol.encode.stopSpeech
 import world.gregs.voidps.type.Tile
 
@@ -583,6 +586,34 @@ class UnstableFoundationsTest : WorldTest() {
         assertEquals("plan", player.quest(quest))
         assertTrue(player.levels.getMax(Skill.Strength) <= 3)
         assertEquals(100, player.levels.getMax(Skill.Constitution))
+    }
+
+    @Test
+    fun `A reopened tutorial sidebar supplies zero progress and the pinned description to a cold client`() {
+        val player = tutorial("camera", "cold_task_sidebar")
+        player.close("task_system")
+        val client: world.gregs.voidps.network.client.Client = io.mockk.mockk(relaxed = true)
+        player.client = client
+        (player.variables as PlayerVariables).client = client
+        io.mockk.mockkStatic(
+            "world.gregs.voidps.network.login.protocol.encode.ScriptEncoderKt",
+            "world.gregs.voidps.network.login.protocol.encode.VarcEncoderKt",
+            "world.gregs.voidps.network.login.protocol.encode.InterfaceEncodersKt",
+        )
+        try {
+            player.open("task_system")
+            assertEquals(3522, player.get("task_pinned", -1))
+            io.mockk.verify { client.sendVarc(1424, 0) }
+            io.mockk.verify { client.sendScript(3977, listOf(3522)) }
+            io.mockk.verify { client.sendScript(4000, listOf(0)) }
+            io.mockk.verify { client.interfaceVisibility((1056 shl 16) or 122, false) }
+        } finally {
+            io.mockk.unmockkStatic(
+                "world.gregs.voidps.network.login.protocol.encode.ScriptEncoderKt",
+                "world.gregs.voidps.network.login.protocol.encode.VarcEncoderKt",
+                "world.gregs.voidps.network.login.protocol.encode.InterfaceEncodersKt",
+            )
+        }
     }
 
     @Test

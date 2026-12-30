@@ -110,6 +110,7 @@ sealed class Condition(val priority: Int) {
             "target_hp_percent" -> parseTargetHpPercent(list)
             "target_frozen" -> parseTargetFrozen(list)
             "pvp_retreat_needed" -> BotPvpRetreatNeeded()
+            "not" -> BotNotCondition(parseChildren(list, "not").single())
             "any" -> BotAnyCondition(parseChildren(list, "any"))
             "all" -> BotAllCondition(parseChildren(list, "all"))
             else -> null

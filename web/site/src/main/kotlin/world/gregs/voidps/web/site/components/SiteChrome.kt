@@ -2,6 +2,7 @@ package world.gregs.voidps.web.site.components
 
 import kotlinx.html.*
 import world.gregs.voidps.web.site.Site
+import world.gregs.voidps.web.site.SiteContent
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -16,7 +17,7 @@ data class SitePage(val id: String, val label: String, val href: String)
  * marker for [assetPrefix] keeps the link relative, so it survives being served from any subpath.
  * Anything else (a plain relative path, or an external `http(s)://` link) passes through as-is.
  */
-private fun siteHref(href: String, assetPrefix: String): String = if (href.startsWith("/")) "$assetPrefix${href.removePrefix("/")}" else href
+private fun siteHref(href: String, assetPrefix: String): String = SiteContent.href(href, assetPrefix)
 
 /**
  * The site's fixed top bar: mark + wordmark, a page-to-page nav (plain links, since each page is
@@ -56,13 +57,13 @@ fun Ui.siteHeader(
             "box-shadow:var(--shadow-sm);position:sticky;top:0;z-index:30"
         a(href = "${assetPrefix}index.html") {
             style = "display:flex;align-items:center;gap:10px;flex:0 0 auto;text-decoration:none"
-            img(src = "${assetPrefix}void-mark-glyph-gold.svg", alt = "Void") {
+            img(src = assetPrefix + SiteContent.image(SiteContent.current.favicon, "void-mark-glyph-gold.svg"), alt = SiteContent.current.name) {
                 style = "width:26px;height:26px;display:block"
             }
             span {
                 style = "font:var(--weight-bold) var(--text-lg)/1 var(--font-display);" +
                     "letter-spacing:var(--tracking-caps);color:var(--parch-50)"
-                +"VOID"
+                +SiteContent.current.name.uppercase()
             }
             if (panelTag != null) {
                 span {
@@ -154,7 +155,7 @@ fun Ui.siteHeader(
                         attributes["class"] = "void-header-extra"
                         style = "display:flex;align-items:center;gap:var(--space-6)"
                         ui.badge(Site.version, pill = false)
-                        a(href = "https://github.com/GregHib/void") {
+                        a(href = SiteContent.href("https://github.com/GregHib/void", assetPrefix)) {
                             style = "display:inline-flex;align-items:center;gap:var(--space-3);font:var(--type-body-sm)"
                             icon(Icons.EXTERNAL, size = 14)
                             +"Source"
@@ -200,18 +201,18 @@ fun Ui.siteFooter(assetPrefix: String = "") {
                 style = "display:flex;flex-direction:column;gap:var(--space-5)"
                 div {
                     style = "display:flex;align-items:center;gap:10px"
-                    img(src = "${assetPrefix}void-mark-tile-gold.svg", alt = "") {
+                    img(src = assetPrefix + SiteContent.image(SiteContent.current.favicon, "void-mark-tile-gold.svg"), alt = "") {
                         style = "width:26px;height:26px;display:block"
                     }
                     span {
                         style = "font:var(--weight-bold) var(--text-lg)/1 var(--font-display);" +
                             "letter-spacing:var(--tracking-caps);color:var(--parch-100)"
-                        +"VOID"
+                        +SiteContent.current.name.uppercase()
                     }
                 }
                 span {
                     style = "font:var(--type-body-sm);color:var(--text-faint);max-width:280px"
-                    +"Void is an unofficial open-source fan project made for archival and educational purposes only. All trademarks and copyrights remain property of their respective owners."
+                    +"${SiteContent.current.name} is an unofficial open-source fan project made for archival and educational purposes only. All trademarks and copyrights remain property of their respective owners."
                 }
             }
             for ((heading, items) in columns) {
@@ -236,7 +237,7 @@ fun Ui.siteFooter(assetPrefix: String = "") {
             style = "max-width:var(--container-wide);margin:var(--space-9) auto 0;padding-top:var(--space-6);" +
                 "border-top:1px solid var(--border-subtle);display:flex;justify-content:space-between;gap:var(--space-6);" +
                 "font:var(--type-label);letter-spacing:var(--tracking-wide);color:var(--text-faint)"
-            span { +"Void is an independent emulation project. Not affiliated with any game publisher." }
+            span { +"${SiteContent.current.name} is an independent emulation project. Not affiliated with any game publisher." }
             span {
                 val formatter = DateTimeFormatter.ofPattern("d MMM yyyy")
                     .withZone(ZoneId.systemDefault())

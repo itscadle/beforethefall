@@ -7,6 +7,7 @@ import content.quest.free.unstable_foundations.inUnstableFoundations
 import content.quest.questCompleted
 import world.gregs.voidps.engine.Script
 import world.gregs.voidps.engine.client.message
+import world.gregs.voidps.engine.client.sendScript
 import world.gregs.voidps.engine.client.ui.chat.plural
 import world.gregs.voidps.engine.client.ui.open
 import world.gregs.voidps.engine.data.definition.EnumDefinitions
@@ -36,8 +37,13 @@ class TaskSystem : Script {
             sendVariable("task_pinned")
             sendVariable("introducing_explorer_jack_task")
             refreshSlots(this)
-            if (contains("task_dont_show_again")) {
-                sendVariable("task_dont_show_again")
+            // A cold client starts its integer varcs at -1, not the server's default zero.
+            sendVariable("task_progress_current")
+            sendVariable("task_progress_total")
+            sendVariable("task_dont_show_again")
+            if (inUnstableFoundations) {
+                val task = get("task_pinned", 4091)
+                if (task in 3500..3523) showTutorialTask(this, task)
             }
             if (!inUnstableFoundations && get("introducing_explorer_jack_task", "unstarted") != "completed") {
                 set("task_pinned", 3520) // Talk to explorer jack
@@ -259,4 +265,14 @@ class TaskSystem : Script {
     /*
         Hints
      */
+}
+
+/** Present the selected native tutorial description even on a cold client or after reconnecting. */
+internal fun showTutorialTask(player: Player, task: Int) {
+    player["task_slot_selected"] = 1
+    player.sendScript("task_summary_refresh", task)
+    // The three accordion bodies are hidden in the stock interface until CS2 4000 selects one.
+    // Native mode 0 opens Description, including the Hints and Rewards click targets.
+    player.sendScript("task_summary_accordion", 0)
+    player.interfaces.sendVisibility("task_system", "summary_overlay", true)
 }

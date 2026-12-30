@@ -70,6 +70,9 @@ window.voidFormatUptime = voidFormatUptime;
 // null when it isn't a usable URL.
 function voidWebBase(address) {
   var value = String(address || '').trim().replace(/\/+$/, '');
+  if (value === 'same-origin') {
+    return /^https?:$/i.test(window.location.protocol) ? window.location.origin : null;
+  }
   if (!value) {
     return null;
   }
@@ -160,7 +163,7 @@ var VOID_WORLDS_URL = new URL('../worlds.json', (document.currentScript && docum
 
 function voidLoadWorldList() {
   if (!voidWorldsLoaded) {
-    voidWorldsLoaded = fetch(VOID_WORLDS_URL)
+    voidWorldsLoaded = fetch(VOID_WORLDS_URL, { cache: 'no-store' })
       .then(function (res) { return res.ok ? res.json() : []; })
       .catch(function () { return []; })
       .then(function (worlds) {
@@ -172,7 +175,13 @@ function voidLoadWorldList() {
 }
 
 function voidStartWorlds() {
-  voidLoadWorldList().then(function () {
+  voidLoadWorldList().then(function (worlds) {
+    // A single hosted world supplies data pages automatically. Keep the play picker explicit.
+    if (worlds.length === 1 && worlds[0].web === 'same-origin' && !/(^|\/)play\.html$/.test(window.location.pathname)) {
+      var hosted = worlds[0].number;
+      voidSetWorld(hosted);
+      Alpine.store('world').current = hosted;
+    }
     voidRefreshInfo();
     voidRefreshPings();
     setInterval(voidRefreshInfo, VOID_INFO_REFRESH_MS);
@@ -189,6 +198,21 @@ window.voidWorldWeb = function (number) {
   });
 };
 
+// The hosted browser client receives public keys from the selected world metadata. Never
+// publish private exponents, and keep the stock client defaults when no keys are supplied.
+window.voidWorldClientConfig = function (number) {
+  return voidLoadWorldList().then(function (worlds) {
+    var world = worlds.find(function (entry) { return entry.number === number; });
+    var base = world ? voidWebBase(world.web) : null;
+    if (!base) return null;
+    var config = { url: base.replace(/^http/i, 'ws') + '/proxy' };
+    if (world.loginModulus || world.js5Modulus) {
+      config.loginModulus = world.loginModulus;
+      config.js5Modulus = world.js5Modulus;
+    }
+    return { base: base, config: config };
+  });
+};
 // The selected world while it can be asked for data: its number, or null when no world is
 // selected or the selected one is known to be Offline. `Checking` counts as available, so a page
 // doesn't wait on the first ping before loading; a world that's really down just fails the fetch.
