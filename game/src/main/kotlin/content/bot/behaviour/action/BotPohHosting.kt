@@ -156,8 +156,9 @@ data object BotPohHosting : BotAction {
                 player["poh_spec_weapon"] = spec
                 player["poh_spec_energy"] = if (spec == special) energy else 250
                 val task = seed % 6
-                if ((task == 3 || (task == 4 && seed / 6 % 3 != 0)) && seed / 6 % 11 == 0) {
-                    player["poh_fun_weapon"] = FUN_WEAPONS[seed / 6 / 11 % FUN_WEAPONS.size]
+                val rackFighters = peers.count { it.role == "poh_guest" && it.player.get<String>("poh_fun_weapon") != null }
+                if ((task == 3 || (task == 4 && seed / 6 % 3 != 0)) && rackFighters < 2) {
+                    player["poh_fun_weapon"] = FUN_WEAPONS[if (rackFighters == 0) seed / 6 % 2 else 2]
                 }
             }
         }

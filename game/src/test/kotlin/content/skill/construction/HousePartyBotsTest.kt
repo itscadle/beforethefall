@@ -193,6 +193,9 @@ class HousePartyBotsTest : WorldTest() {
             for (allocation in HousePartyBots.ALLOCATIONS) {
                 val members = manager.bots.filter { it.allocation == allocation }
                 assertEquals(54, members.size, "Actual allocation $allocation")
+                val rackWeapons = members.mapNotNull { it.player.get<String>("poh_fun_weapon") }
+                assertEquals(2, rackWeapons.size, "Only two guests should be rack fighters.")
+                assertTrue(rackWeapons.contains("wooden_sword") && rackWeapons.any { it.startsWith("boxing_gloves") })
                 val host = members.single { it.role == "poh_host" }.player
                 assertTrue(host.inOwnHouse())
                 val ads = members.filter { it.role == "poh_advertiser" }.map { it.player }
@@ -440,6 +443,7 @@ class HousePartyBotsTest : WorldTest() {
             act(host)
             act(guest)
             val player = guest.player
+            player.clear("poh_fun_weapon")
             player["poh_main_weapon"] = "abyssal_whip"
             player["poh_spec_weapon"] = "dragon_mace"
             player["poh_spec_energy"] = 250
