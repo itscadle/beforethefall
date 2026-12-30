@@ -3,6 +3,7 @@ package content.skill.construction
 import FakeRandom
 import WorldTest
 import containsMessage
+import content.entity.obj.door.Door
 import content.quest.instance
 import content.quest.joinInstance
 import content.skill.construction.House.Companion.leaveHouse
@@ -335,6 +336,69 @@ class HouseDungeonTest : WorldTest() {
 
         assertEquals(1500, owner["house_treasure", 0])
         assertEquals(3500, owner.inventory.count("coins"))
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+        "oak_cage,Pick-lock,Thieving",
+        "oak_and_steel_cage,Force,Strength",
+        "steel_cage,Pick-lock,Thieving",
+        "spiked_cage,Force,Strength",
+        "bone_cage,Pick-lock,Thieving",
+    )
+    fun `A guest escapes through a cage door that closes behind them`(cage: String, option: String, skill: String) {
+        val owner = createOwner("oubliette", "oubliette_prison" to cage)
+        owner.enterPortal()
+        val closed = owner.objects(below, "${cage}_door_closed").single()
+        val center = owner.zone(below).tile.add(3, 3)
+        val across = Door.tile(closed, 1)
+        val (inside, outside) = if (closed.tile.distanceTo(center) <= across.distanceTo(center)) {
+            closed.tile to across
+        } else {
+            across to closed.tile
+        }
+        val escaping = guest(owner, inside, "escaping")
+        val waiting = guest(owner, inside, "waiting")
+        escaping.levels.set(Skill.of(skill)!!, 99)
+        roll(0)
+        escaping.objectOption(closed, option)
+        tickIf(12) { GameObjects.findOrNull(closed.tile, closed.id) != null }
+        waiting.walkTo(outside)
+        tick(8)
+        assertEquals(outside, escaping.tile)
+        assertNotEquals(outside, waiting.tile)
+        assertNotNull(GameObjects.findOrNull(closed.tile, closed.id))
+        assertTrue(owner.objects(below, "${cage}_door_opened").isEmpty())
+    }
+
+    @Test
+    fun `A failed cage escape keeps the door shut and the guest inside`() {
+        val owner = createOwner("oubliette", "oubliette_prison" to "bone_cage")
+        owner.enterPortal()
+        val closed = owner.objects(below, "bone_cage_door_closed").single()
+        val guest = guest(owner, closed.tile)
+        guest.levels.set(Skill.Thieving, 1)
+        roll(255)
+        guest.objectOption(closed, "Pick-lock")
+        tick(8)
+        assertEquals(closed.tile, guest.tile)
+        assertNotNull(GameObjects.findOrNull(closed.tile, closed.id))
+    }
+
+    @Test
+    fun `The owner can still manually open and close their own cage`() {
+        val owner = createOwner("oubliette", "oubliette_prison" to "steel_cage")
+        owner.enterPortal()
+        val closed = owner.objects(below, "steel_cage_door_closed").single()
+        owner.tele(closed.tile)
+        tick()
+        owner.objectOption(closed, "Open")
+        tick(8)
+        val opened = owner.objects(below, "steel_cage_door_opened").single()
+        assertNull(GameObjects.findOrNull(closed.tile, closed.id))
+        owner.objectOption(opened, "Close")
+        tick(8)
+        assertNotNull(GameObjects.findOrNull(closed.tile, closed.id))
     }
 
     @Test

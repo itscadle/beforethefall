@@ -141,7 +141,14 @@ class HouseDungeon : Script {
         }
         message("You $action the lock and the door opens.", ChatType.Filter)
         exp(skill, row.int("xp") / 10.0)
-        openHouseDoor(door)
+        if (door.id.contains("_cage_door")) {
+            // A successful guest escape walks them through and closes the cage behind them.
+            // Historical house-party footage: https://www.youtube.com/watch?v=a5VVMYx9hn0&t=125s
+            // Keep the closed collision for other players, as with native one-person doors.
+            enterDoor(door)
+        } else {
+            openHouseDoor(door)
+        }
     }
 
     /**
