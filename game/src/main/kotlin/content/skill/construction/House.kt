@@ -277,6 +277,10 @@ class House : Script {
         fun Player.arrival(owner: Player, instance: Region): Tile {
             setInstanceLogout(Tables.tile("house_locations.${owner["house_location", ""]}.exit"))
             set("house_owner", owner.accountName)
+            if (owner != this) {
+                // Guests must never retain the construction-mode varbit from their own house.
+                setBuildMode(false)
+            }
             jingle(Tables.string("house_styles.${owner["house_style", "basic_wood"]}.jingle"))
             return owner.houseSpawn(instance.tile.zone)
         }
@@ -306,7 +310,7 @@ class House : Script {
             }
             val owner: String = remove("house_owner") ?: return
             clear("house_deaths")
-            clear("no_summoning_message")
+            setBuildMode(false)
             // https://runescape.wiki/w/Portal_chamber?oldid=3562999
             if (poisoned) {
                 curePoison()

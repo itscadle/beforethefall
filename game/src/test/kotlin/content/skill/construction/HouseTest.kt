@@ -871,6 +871,28 @@ class HouseTest : WorldTest() {
     }
 
     @Test
+    fun `Guests enter with building mode cleared`() {
+        val owner = createOwner()
+        owner.enterPortal(1)
+        val guest = createPlayer(exit, "guest")
+        guest["house_build_mode"] = true
+        guest.visit(owner)
+
+        assertTrue(guest.inHouseOf(owner))
+        assertFalse(guest["house_build_mode", false])
+    }
+
+    @Test
+    fun `Leaving a house clears building mode`() {
+        val owner = createOwner()
+        owner.enterPortal(2)
+        assertTrue(owner["house_build_mode", false])
+        owner.leaveHouse()
+
+        assertFalse(owner["house_build_mode", false])
+    }
+
+    @Test
     fun `Building mode expels guests`() {
         val owner = createOwner()
         owner.enterPortal(1)
