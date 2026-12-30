@@ -1,5 +1,6 @@
 package content.bot
 
+import content.bot.behaviour.loadout.botItem
 import world.gregs.voidps.engine.data.definition.Rows
 import world.gregs.voidps.engine.entity.World
 import world.gregs.voidps.engine.entity.character.player.Player
@@ -107,15 +108,15 @@ internal object EvilTreeBotKit {
         }
         val slots = listOf(EquipSlot.Hat, EquipSlot.Chest, EquipSlot.Legs, EquipSlot.Feet)
         player.equipment.transaction {
-            set(EquipSlot.Weapon.index, Item("dragon_hatchet"))
-            set(EquipSlot.Cape.index, Item(cape))
+            set(EquipSlot.Weapon.index, botItem("dragon_hatchet", 1))
+            set(EquipSlot.Cape.index, botItem(cape, 1))
             for ((slot, id) in slots.zip(outfit)) {
-                set(slot.index, Item(id))
+                set(slot.index, botItem(id, 1))
             }
             val amulets = if (combatLevel >= 110) listOf("amulet_of_fury", "amulet_of_fury", "amulet_of_glory") else listOf("amulet_of_glory", "amulet_of_strength", "amulet_of_power")
-            amulets.filter { player.hasRequirements(Item(it)) }.randomOrNull(rng)?.let { set(EquipSlot.Amulet.index, Item(it)) }
+            amulets.filter { player.hasRequirements(Item(it)) }.randomOrNull(rng)?.let { set(EquipSlot.Amulet.index, botItem(it, 1)) }
             val bracelets = if (combatLevel >= 110) listOf("regen_bracelet", "combat_bracelet") else listOf("combat_bracelet")
-            bracelets.filter { player.hasRequirements(Item(it)) }.randomOrNull(rng)?.let { set(EquipSlot.Hands.index, Item(it)) }
+            bracelets.filter { player.hasRequirements(Item(it)) }.randomOrNull(rng)?.let { set(EquipSlot.Hands.index, botItem(it, 1)) }
         }
         player.inventory.add("tinderbox")
         player.inventory.add("shark", 4)

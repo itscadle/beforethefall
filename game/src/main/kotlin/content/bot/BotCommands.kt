@@ -13,6 +13,8 @@ import content.bot.behaviour.action.BotEvilTree
 import content.bot.behaviour.action.BotSwitchLoadout
 import content.bot.behaviour.condition.BotEquipmentSetup
 import content.bot.behaviour.condition.BotInventorySetup
+import content.bot.behaviour.loadout.botItem
+import content.bot.behaviour.loadout.addBotItem
 import content.bot.combat.ClanWarsBotContext
 import content.bot.combat.CombatBotContext
 import content.bot.combat.CombatTier
@@ -682,13 +684,13 @@ class BotCommands(
                     for ((slot, item) in condition.items) {
                         val usable = item.ids.filter { it != "empty" && !it.endsWith("_noted") && !it.endsWith("_broken") }
                         val id = usable.randomOrNull() ?: item.ids.filter { it != "empty" }.randomOrNull() ?: continue
-                        set(slot.index, Item(id, item.min ?: 1))
+                        set(slot.index, botItem(id, item.min ?: 1))
                     }
                 }.also { ok -> if (!ok) combatBotsLogger.warn { "equipment transaction failed for ${target.accountName}: ${target.equipment.transaction.error}" } }
                 is BotInventorySetup -> target.inventory.transaction {
                     for (item in condition.items) {
                         val id = item.ids.filter { it != "empty" }.randomOrNull() ?: continue
-                        add(id, item.min ?: 1)
+                        addBotItem(id, item.min ?: 1)
                     }
                 }.also { ok -> if (!ok) combatBotsLogger.warn { "inventory transaction failed for ${target.accountName}: ${target.inventory.transaction.error}" } }
                 else -> Unit

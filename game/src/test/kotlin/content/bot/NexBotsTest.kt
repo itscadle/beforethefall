@@ -292,6 +292,8 @@ class NexBotsTest : WorldTest() {
             assertEquals(5, admin.bank.count("coins"))
             assertEquals(1, admin.bank.count("abyssal_whip"))
             assertEquals("chaotic_crossbow", admin.equipped(EquipSlot.Weapon).id)
+            assertEquals(30000, admin.equipped(EquipSlot.Weapon).rawValue(), "A brand new Nex loadout must not have only one charge.")
+            assertEquals(1000, admin.equipped(EquipSlot.Ammo).amount)
             assertEquals(14, admin.inventory.count("saradomin_brew_4"))
             assertEquals("pack_yak_familiar", admin.follower?.id)
             assertEquals(30, admin.beastOfBurden.count)

@@ -6,6 +6,7 @@ import content.bot.behaviour.BehaviourFrame
 import content.bot.behaviour.BehaviourState
 import content.bot.behaviour.BotWorld
 import content.bot.behaviour.Reason
+import content.bot.behaviour.loadout.botItem
 import content.bot.bot
 import content.bot.isBot
 import content.entity.combat.Target
@@ -128,7 +129,7 @@ data object BotPohHosting : BotAction {
         }
         player.equipment.transaction {
             for ((slot, id) in outfit) {
-                if (ItemDefinitions.getOrNull(id) != null) set(slot.index, Item(id))
+                if (ItemDefinitions.getOrNull(id) != null) set(slot.index, botItem(id, 1))
             }
             if (!host) {
                 val choices = when {
@@ -137,7 +138,7 @@ data object BotPohHosting : BotAction {
                     else -> LOW_LEVEL_CAPES
                 }
                 val cape = choices[(seed / 6 / 3) % choices.size]
-                if (ItemDefinitions.getOrNull(cape) != null) set(EquipSlot.Cape.index, Item(cape))
+                if (ItemDefinitions.getOrNull(cape) != null) set(EquipSlot.Cape.index, botItem(cape, 1))
             }
         }
         if (guest) player["auto_retaliate"] = true

@@ -4,13 +4,13 @@ import content.bot.Bot
 import content.bot.behaviour.activity.BotActivity
 import content.bot.behaviour.condition.BotEquipmentSetup
 import content.bot.behaviour.condition.BotInventorySetup
+import content.bot.behaviour.loadout.botItem
+import content.bot.behaviour.loadout.addBotItem
 import content.entity.player.combat.special.MAX_SPECIAL_ATTACK
 import content.entity.player.combat.special.specialAttack
 import content.entity.player.combat.special.specialAttackEnergy
 import world.gregs.voidps.engine.entity.character.player.skill.Skill
 import world.gregs.voidps.engine.entity.character.player.skill.level.Level
-import world.gregs.voidps.engine.entity.item.Item
-import world.gregs.voidps.engine.inv.add
 import world.gregs.voidps.engine.inv.clear
 import world.gregs.voidps.engine.inv.equipment
 import world.gregs.voidps.engine.inv.inventory
@@ -42,8 +42,8 @@ class BotProvisioner(private val activity: (String) -> BotActivity?) {
         }
         player.inventory.clear()
         player.equipment.clear()
-        for ((id, amount) in items) {
-            player.inventory.add(id, amount)
+        player.inventory.transaction {
+            for ((id, amount) in items) addBotItem(id, amount)
         }
         val loadout = definition.loadouts[bot.loadout] ?: definition.loadouts.values.randomOrNull(random)
         bot.loadout = loadout?.name
@@ -53,13 +53,13 @@ class BotProvisioner(private val activity: (String) -> BotActivity?) {
                 is BotEquipmentSetup -> player.equipment.transaction {
                     for ((slot, item) in condition.items) {
                         val id = item.ids.firstOrNull { it != "empty" } ?: continue
-                        set(slot.index, Item(id, item.min ?: 1))
+                        set(slot.index, botItem(id, item.min ?: 1))
                     }
                 }
-                is BotInventorySetup -> {
+                is BotInventorySetup -> player.inventory.transaction {
                     for (item in condition.items) {
                         val id = item.ids.firstOrNull { it != "empty" } ?: continue
-                        player.inventory.add(id, item.min ?: 1)
+                        addBotItem(id, item.min ?: 1)
                     }
                 }
                 else -> Unit

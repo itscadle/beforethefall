@@ -7,6 +7,8 @@ import content.bot.allocation.BotProvisioner
 import content.bot.allocation.BotSpawns
 import content.bot.behaviour.condition.BotEquipmentSetup
 import content.bot.behaviour.condition.BotInventorySetup
+import content.bot.behaviour.loadout.botItem
+import content.bot.behaviour.loadout.addBotItem
 import content.bot.bot
 import content.bot.isBot
 import content.bot.isStandIn
@@ -176,11 +178,11 @@ object NexKit {
             when (condition) {
                 is BotEquipmentSetup -> player.equipment.transaction {
                     for ((slot, item) in condition.items) {
-                        set(slot.index, Item(item.ids.first(), item.min ?: 1))
+                        set(slot.index, botItem(item.ids.first(), item.min ?: 1))
                     }
                 }
-                is BotInventorySetup -> for (item in condition.items) {
-                    player.inventory.add(item.ids.first(), item.min ?: 1)
+                is BotInventorySetup -> player.inventory.transaction {
+                    for (item in condition.items) addBotItem(item.ids.first(), item.min ?: 1)
                 }
                 else -> Unit
             }

@@ -536,6 +536,7 @@ class HousePartyBotsTest : WorldTest() {
             guest.player.tele(outside)
             guest.player["house_dungeon_pvp"] = true
             human["house_dungeon_pvp"] = true
+            assertFalse(BotGameWorld().canSee(guest.player, human), "The native ring rope retains its projectile collision.")
             guest.player.mode = CombatMovement(guest.player, human)
             var crossed = false
             var resumed = false
