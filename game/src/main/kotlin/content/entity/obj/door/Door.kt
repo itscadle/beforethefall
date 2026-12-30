@@ -236,11 +236,12 @@ private fun doorStart(player: Player, door: GameObject, def: ObjectDefinition): 
 }
 
 /**
- * Enter through a doorway
+ * Enter through a doorway. [onOpen] runs after the door moves, before walking through it.
  */
-suspend fun Player.enterDoor(door: GameObject, def: ObjectDefinition = door.def, ticks: Int = 3) {
+suspend fun Player.enterDoor(door: GameObject, def: ObjectDefinition = door.def, ticks: Int = 3, onOpen: () -> Unit = {}) {
     walkOverDelay(doorStart(this, door, def) ?: return)
     val tile = enter(door, def, ticks) ?: return
+    onOpen()
     walkOverDelay(tile)
 }
 

@@ -29,6 +29,8 @@ import world.gregs.voidps.engine.entity.character.player.name
 import world.gregs.voidps.engine.entity.character.player.skill.Skill
 import world.gregs.voidps.engine.entity.character.player.skill.exp.exp
 import world.gregs.voidps.engine.entity.obj.GameObject
+import world.gregs.voidps.engine.entity.obj.GameObjects
+import world.gregs.voidps.engine.entity.obj.remove
 import world.gregs.voidps.engine.entity.obj.replace
 import world.gregs.voidps.engine.inv.add
 import world.gregs.voidps.engine.inv.inventory
@@ -145,7 +147,14 @@ class HouseDungeon : Script {
             // A successful guest escape walks them through and closes the cage behind them.
             // Historical house-party footage: https://www.youtube.com/watch?v=a5VVMYx9hn0&t=125s
             // Keep the closed collision for other players, as with native one-person doors.
-            enterDoor(door)
+            enterDoor(door) {
+                // Swinging the door reveals the original building hotspot on its tile.
+                // Hide only the hotspot, without touching the closed cage's collision.
+                val hotspot = GameObjects.getShape(door.tile, door.shape)
+                if (!get("house_build_mode", false) && hotspot?.id?.startsWith("oubliette_prison_space") == true) {
+                    hotspot.remove(collision = false)
+                }
+            }
         } else {
             openHouseDoor(door)
         }

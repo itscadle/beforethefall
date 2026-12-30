@@ -363,6 +363,8 @@ class HouseDungeonTest : WorldTest() {
         roll(0)
         escaping.objectOption(closed, option)
         tickIf(12) { GameObjects.findOrNull(closed.tile, closed.id) != null }
+        assertNotNull(owner.objects(below, "${cage}_door_opened").singleOrNull())
+        assertNull(GameObjects.getShape(closed.tile, closed.shape), "The swung-open cage must not reveal its building hotspot")
         waiting.walkTo(outside)
         tick(8)
         assertEquals(outside, escaping.tile)
@@ -395,7 +397,7 @@ class HouseDungeonTest : WorldTest() {
         owner.objectOption(closed, "Open")
         tick(8)
         val opened = owner.objects(below, "steel_cage_door_opened").single()
-        assertNull(GameObjects.findOrNull(closed.tile, closed.id))
+        assertNull(GameObjects.getShape(closed.tile, closed.shape))
         owner.objectOption(opened, "Close")
         tick(8)
         assertNotNull(GameObjects.findOrNull(closed.tile, closed.id))
