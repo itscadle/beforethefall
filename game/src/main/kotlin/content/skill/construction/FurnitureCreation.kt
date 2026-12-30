@@ -528,8 +528,8 @@ class FurnitureCreation : Script {
     }
 
     private fun Player.buildAnimation(wall: Boolean): String = when (inventory.items.firstOrNull { it.id in clayHammers }?.id) {
-        "sacred_clay_hammer" -> if (wall) "11193" else "11191"
-        "volatile_clay_hammer" -> if (wall) "11194" else "11192"
+        "sacred_clay_hammer" -> if (wall) "human_poh_build_wall_sacred_clay_hammer" else "construction_build_sacred_clay_hammer"
+        "volatile_clay_hammer" -> if (wall) "human_poh_build_wall_volatile_clay_hammer" else "construction_build_volatile_clay_hammer"
         else -> if (wall) hammerAnimation("human_poh_build_wall", "15147") else hammerAnimation("construction_build", "15146")
     }
 

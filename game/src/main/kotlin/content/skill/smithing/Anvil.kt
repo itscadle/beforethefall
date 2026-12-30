@@ -183,8 +183,8 @@ class Anvil : Script {
         val bar = "${metal}_bar"
         anim(
             when (inventory.items.firstOrNull { it.id in clayHammers }?.id) {
-                "sacred_clay_hammer" -> "11062"
-                "volatile_clay_hammer" -> "11063"
+                "sacred_clay_hammer" -> "smith_item_sacred_clay_hammer"
+                "volatile_clay_hammer" -> "smith_item_volatile_clay_hammer"
                 else -> hammerAnimation("smith_item", "15121")
             },
         )

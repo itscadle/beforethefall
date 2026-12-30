@@ -101,7 +101,7 @@ class ItemOnItems(val itemOnItemDefs: ItemOnItemDefinitions) : Script {
             return
         }
         if (def.animation.isNotEmpty()) {
-            player.anim(def.animation)
+            player.anim(player.toolAnimation(def.animation, def.requiresOne.map { it.id }))
         }
         if (def.graphic.isNotEmpty()) {
             player.gfx(def.graphic)
