@@ -79,6 +79,7 @@ data object BotPohHosting : BotAction {
             "poh_host" -> host(player, location, world)
             "poh_advertiser" -> advertise(player, peers.filter { it.role == "poh_advertiser" }.map { it.player }, host, location, world)
             "poh_guest" -> if (host != null) {
+                if (pursueAcrossRing(player, host, world)) return BehaviourState.Running
                 retaliate(player, host, world)
                 maybeSpecial(bot, world, frame)
                 visit(player, host, location, world)
@@ -308,6 +309,7 @@ data object BotPohHosting : BotAction {
             player["poh_trap_visit"] = false
             player.clear("poh_rack_choice")
             player.clear("poh_rack_dialogue")
+            player.clear("poh_ring_pursuit")
             player.clear("poh_bomber_armed")
             player.clear("poh_ring_spread_tile")
             player.clear("poh_ring_next_spread")
@@ -551,8 +553,67 @@ data object BotPohHosting : BotAction {
         if (attack >= 0) world.execute(player, InteractPlayer(attacker.index, attack))
     }
 
+    /**
+     * A normal combat path cannot cross a ring rope. In the PvP dungeon, pursue
+     * an existing opponent through the native climb-over interaction and then attack again.
+     * Ground-floor ring rules are never bypassed.
+     */
+    private fun pursueAcrossRing(player: Player, host: Player, world: BotWorld): Boolean {
+        val pending = player.get<String>("poh_ring_pursuit")
+        val target = if (pending != null) Players.findByAccount(pending) else (player.mode as? CombatMovement)?.target as? Player
+        if (target == null || target.dead || player.houseOwner() !== host || target.houseOwner() !== host ||
+            !player["house_dungeon_pvp", false] || !target["house_dungeon_pvp", false] || player.tile.zone != target.tile.zone
+        ) {
+            player.clear("poh_ring_pursuit")
+            return false
+        }
+        val inside = player["house_ring", ""] == "combat"
+        val targetInside = target["house_ring", ""] == "combat"
+        if (inside == targetInside) {
+            if (pending == null) return false
+            player.clear("poh_ring_pursuit")
+            val attack = player.options.indexOf("Attack")
+            if (attack >= 0 && Target.attackable(player, target, message = false)) {
+                world.execute(player, InteractPlayer(target.index, attack))
+                return true
+            }
+            return false
+        }
+        val tick = GameLoop.tick
+        if (pending == null) {
+            player["poh_ring_pursuit"] = target.accountName
+            player["poh_ring_pursuit_until"] = tick + 35
+            player["poh_ring_pursuit_next"] = tick
+        } else if (tick >= player["poh_ring_pursuit_until", 0]) {
+            player.clear("poh_ring_pursuit")
+            player.mode = EmptyMode
+            return false
+        }
+        if (tick < player["poh_ring_pursuit_next", 0] || (player.mode !is EmptyMode && player.mode !is CombatMovement)) return true
+        player["poh_ring_pursuit_next"] = tick + 3
+        return crossRing(player, inside, world)
+    }
+
+    private fun crossRing(player: Player, inside: Boolean, world: BotWorld): Boolean {
+        val ropes = player.tile.zone.toCuboid().flatMap { GameObjects.at(it) }.filter {
+            it.id == "combat_ring" && it.def(player).options?.contains("Climb-over") == true
+        }
+        val rope = ropes.minByOrNull { player.tile.distanceTo(it.tile) } ?: return false
+        if (inside) {
+            val landing = rope.tile.add(rope.direction().rotate(if (rope.shape == ObjectShape.WALL_STRAIGHT) -2 else -1))
+            if (player.tile != landing) {
+                player.walkTo(landing)
+                return true
+            }
+        }
+        interact(player, rope, "Climb-over", world)
+        return true
+    }
+
+
     private fun hallFight(player: Player, host: Player, base: world.gregs.voidps.type.Zone, world: BotWorld) {
         if (!player["house_dungeon_pvp", false]) return
+        if (player["house_ring", ""] == "combat" && crossRing(player, true, world)) return
         val attack = player.options.indexOf("Attack")
         if (attack < 0) return
         val target = Players.filter {

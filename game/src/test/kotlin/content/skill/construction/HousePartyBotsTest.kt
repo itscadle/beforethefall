@@ -40,6 +40,7 @@ import world.gregs.voidps.engine.entity.character.move.tele
 import world.gregs.voidps.engine.entity.character.player.skill.Skill
 import world.gregs.voidps.type.Direction
 import world.gregs.voidps.engine.entity.obj.GameObjects
+import world.gregs.voidps.engine.entity.obj.ObjectShape
 import world.gregs.voidps.engine.get
 import world.gregs.voidps.engine.inv.equipment
 import world.gregs.voidps.engine.inv.inventory
@@ -509,6 +510,50 @@ class HousePartyBotsTest : WorldTest() {
             ownerCleanup(host)
         }
     }
+
+    @Test
+    fun `A dungeon fighter pursues an opponent into the combat ring using the native ropes`() {
+        val host = member("rimmington", "poh_host")
+        val name = (0..200).map { "ring_chase$it" }.first { it.hashCode().absoluteValue % 6 == 4 && it.hashCode().absoluteValue / 6 % 3 == 0 }
+        val guest = member("rimmington", "poh_guest", name)
+        val human = createPlayer(Tables.tile("house_locations.rimmington.exit"), "ring_chase_human")
+        try {
+            act(host)
+            act(guest)
+            val base = assertNotNull(host.player.houseBase())
+            val zone = roomZone(base, HousePartyLayout.dungeonRing)
+            val rope = zone.toCuboid().flatMap { GameObjects.at(it) }.first { it.id == "combat_ring" && it.shape == ObjectShape.WALL_STRAIGHT }
+            val inside = rope.tile.add(rope.direction().rotate(-2))
+            val outside = rope.tile
+            val instance = assertNotNull(host.player.instance())
+            human.joinInstance(instance)
+            human.tele(human.arrival(host.player, instance))
+            human.tele(inside)
+            human["house_ring"] = "combat"
+            human["in_pvp"] = true
+            human.options.set(1, "Attack")
+            human.levels.set(Skill.Constitution, 990)
+            guest.player.tele(outside)
+            guest.player["house_dungeon_pvp"] = true
+            human["house_dungeon_pvp"] = true
+            guest.player.mode = CombatMovement(guest.player, human)
+            var crossed = false
+            var resumed = false
+            repeat(35) {
+                act(guest)
+                tick()
+                crossed = crossed || guest.player["house_ring", ""] == "combat"
+                resumed = resumed || (guest.player["house_ring", ""] == "combat" && (guest.player.mode as? CombatMovement)?.target === human)
+            }
+            assertTrue(crossed, "The fighter must climb the rope instead of walking into it.")
+            assertTrue(resumed, "The fighter should resume combat with its original opponent after crossing.")
+        } finally {
+            human.leaveHouse()
+            ownerCleanup(guest)
+            ownerCleanup(host)
+        }
+    }
+
 
     private fun ownerCleanup(bot: Bot) {
         bot.player.leaveHouse()
