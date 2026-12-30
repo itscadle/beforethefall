@@ -24,12 +24,12 @@ object HousePartyLayout {
 
     val rooms = listOf(
         Room(3, 3, GROUND_LEVEL, "garden"),
-        Room(3, 4, GROUND_LEVEL, "chapel", rotation = 3),
+        Room(3, 4, GROUND_LEVEL, "chapel"),
         Room(2, 3, GROUND_LEVEL, "formal_garden"),
         Room(4, 3, GROUND_LEVEL, "throne_room", rotation = 1),
         Room(3, 2, GROUND_LEVEL, "combat_room", rotation = 1),
         Room(2, 4, GROUND_LEVEL, "portal_chamber"),
-        Room(4, 4, GROUND_LEVEL, "portal_chamber", rotation = 1),
+        Room(0, 3, GROUND_LEVEL, "portal_chamber", rotation = 3),
         Room(5, 4, GROUND_LEVEL, "portal_chamber"),
         Room(3, 1, GROUND_LEVEL, "quest_hall"),
         Room(2, 2, GROUND_LEVEL, "skill_hall"),

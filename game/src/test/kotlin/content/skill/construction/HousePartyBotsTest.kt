@@ -219,6 +219,9 @@ class HousePartyBotsTest : WorldTest() {
                     template.toCuboid().flatMap { GameObjects.at(it) }.filter { it.id.startsWith("door_hotspot") }
                         .map { HouseGrid.roomSide(it.tile).rotate(room.rotation * 2) }.toSet()
                 }
+                val chapel = all.single { it.id == "chapel" }
+                assertEquals(0, chapel.rotation, "The altar and carpet should face the central garden entrance.")
+                assertTrue(Direction.SOUTH in doors.getValue(chapel))
                 for ((level, origin) in listOf(0 to HousePartyLayout.dungeonStairs, 1 to HouseGrid.START_ROOM, 2 to HouseGrid.roomPosition(3, 1, 2))) {
                     val floor = all.filter { it.level == level }
                     val start = floor.single { it.position == origin }
