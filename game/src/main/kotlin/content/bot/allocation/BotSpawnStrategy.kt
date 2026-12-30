@@ -13,9 +13,16 @@ sealed class BotSpawnStrategy(val config: BotSpawnConfig) {
     val count: Int
         get() = when {
             config.enabledSetting != null && !Settings[config.enabledSetting, false] -> 0
-            config.countSetting != null -> Settings[config.countSetting, config.count]
+            config.countSetting != null -> Settings[config.countSetting, defaultCount()]
             else -> config.count
         }
+
+    // Native compatibility for worlds configured before the Stealing Creation refill allocation was introduced.
+    private fun defaultCount(): Int {
+        if (id != "stealing_creation" && id != "stealing_creation_hard") return config.count
+        val hard = Settings["stealingCreation.botDifficulty", "normal"] == "hard"
+        return if (hard == (id == "stealing_creation_hard")) Settings["stealingCreation.botTeamSize", 16].coerceAtLeast(0) * 2 else 0
+    }
 
     val spawnSeconds: Int
         get() = config.spawnSecondsSetting?.let { Settings[it, config.spawnSeconds] } ?: config.spawnSeconds

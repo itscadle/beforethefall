@@ -23,8 +23,10 @@ roles = "list<row>" # bot_roles rows, weighted mode only.
 
 [.stealing_creation]
 mode = "weighted"
+count_setting = "bots.minigame.stealing_creation.count"
 spawn_seconds = 1
 spawn_areas = ["stealing_creation_exit"]
+refill = true
 restock_on_death = false
 roles = [
     "bot_roles.stealing_creation_skiller",
@@ -37,8 +39,10 @@ roles = [
 
 [.stealing_creation_hard]
 mode = "weighted"
+count_setting = "bots.minigame.stealing_creation_hard.count"
 spawn_seconds = 1
 spawn_areas = ["stealing_creation_exit"]
+refill = true
 restock_on_death = false
 roles = [
     "bot_roles.stealing_creation_skiller_hard",
