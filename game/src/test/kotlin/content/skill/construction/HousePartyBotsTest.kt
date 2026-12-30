@@ -210,6 +210,9 @@ class HousePartyBotsTest : WorldTest() {
                 assertTrue(ads.all { it["poh_last_ad", -1] >= 0 })
                 val previous = ads.associateWith { it["poh_last_ad", 0] }.toMutableMap()
                 val rotation = mutableListOf<String>()
+                val colours = mutableListOf<Int>()
+                val effects = mutableListOf<Int>()
+                val slogans = mutableListOf<Int>()
                 var last = previous.values.max()
                 repeat(45) {
                     tick()
@@ -218,6 +221,9 @@ class HousePartyBotsTest : WorldTest() {
                         if (spoken > previous.getValue(ad)) {
                             assertTrue(spoken - last <= 13, "Advertiser silence exceeded 13 ticks.")
                             rotation.add(ad.accountName)
+                            colours.add(ad["poh_ad_colour", -1])
+                            effects.add(ad["poh_ad_effect", -1])
+                            slogans.add(ad["poh_ad_slogan", -1])
                             last = spoken
                             previous[ad] = spoken
                         }
@@ -226,6 +232,9 @@ class HousePartyBotsTest : WorldTest() {
                 assertTrue(GameLoop.tick - last <= 13)
                 assertEquals(3, rotation.toSet().size, "All three ready advertisers should take a turn.")
                 assertTrue(rotation.zipWithNext().all { (first, second) -> first != second })
+                for (style in listOf(colours, effects, slogans)) {
+                    assertTrue(style.size >= 3 && style.windowed(3).all { it.toSet().size == 3 }, "Each run of three announcements should vary colour, effect and slogan: $style")
+                }
                 val guests = members.count { it.role == "poh_guest" && it.player.houseOwner() === host }
                 println("POPULATION $allocation: $guests active guests")
                 assertTrue(guests >= 35, "Most guests should be inside; actual $guests")

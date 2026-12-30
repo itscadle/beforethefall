@@ -255,11 +255,11 @@ data object BotPohHosting : BotAction {
         val ready = advertisers.filter { !it.dead && it.get<Tile>("poh_ad_stand") == it.tile }
         val nextSpeaker = ready.minWithOrNull(compareBy({ it["poh_last_ad", Int.MIN_VALUE / 2] }, { it.accountName }))
         if (tick >= next && nextSpeaker === player) {
-            val slogans = listOf("g altar - dungeon - max house", "350% prayer xp - portals - pvp", "max house - lit altar - combat rings")
-            val colours = listOf(1, 3, 4, 6, 7)
-            val effects = listOf(1, 2, 4)
-            val text = "${slogans.random(random)} - ${owner.name}"
-            world.execute(player, ChatPublic(text, (colours.random(random) shl 8) or effects.random(random)))
+            val slogan = variedAdChoice(owner, player, "slogan", AD_SLOGANS.indices)
+            val colour = variedAdChoice(owner, player, "colour", 0..11)
+            val effect = variedAdChoice(owner, player, "effect", 0..5)
+            val text = "${AD_SLOGANS[slogan]} - ${owner.name}"
+            world.execute(player, ChatPublic(text, (colour shl 8) or effect))
             player["poh_last_ad"] = tick
             owner["poh_next_ad"] = tick + 10 + random.nextInt(4)
         }
@@ -268,6 +268,21 @@ data object BotPohHosting : BotAction {
             player["poh_next_emote"] = tick + 12 + random.nextInt(35)
         }
     }
+
+    /** Avoid the last two house announcements and the advertiser's own previous choice. */
+    private fun variedAdChoice(owner: Player, advertiser: Player, field: String, choices: IntRange): Int {
+        val key = "poh_ad_$field"
+        val last = owner["${key}_last", -1]
+        val previous = owner["${key}_previous", -1]
+        val personal = advertiser[key, -1]
+        val available = choices.filter { it != last && it != previous && it != personal }
+        val choice = available.random(random)
+        owner["${key}_previous"] = last
+        owner["${key}_last"] = choice
+        advertiser[key] = choice
+        return choice
+    }
+
 
     internal fun advertisingPortal(location: String): GameObject? {
         val exit = Tables.tile("house_locations.$location.exit")
@@ -727,6 +742,19 @@ data object BotPohHosting : BotAction {
         val index = InterfaceDefinitions.getComponentId(id, component) ?: return
         world.execute(player, InteractDialogue(def.id, index, -1))
     }
+
+    private val AD_SLOGANS = listOf(
+        "g altar - dungeon - max house",
+        "350% prayer xp - portals - pvp",
+        "max house - lit altar - combat rings",
+        "open house - lit gilded altar",
+        "dungeon pvp - safe deaths - g altar",
+        "bones welcome - max house - portals",
+        "lit 350% altar - everyone welcome",
+        "combat rings - dungeon - come fight",
+        "g altar - safe dungeon pvp - max house",
+        "prayer training - portals - house party",
+    )
 
     private val HOST_OUTFIT = mapOf(EquipSlot.Hat to "white_partyhat", EquipSlot.Cape to "construction_cape_t", EquipSlot.Chest to "gilded_platebody", EquipSlot.Legs to "gilded_platelegs")
     private val SOCIAL_OUTFITS = listOf(
