@@ -759,6 +759,36 @@ class HousePartyBotsTest : WorldTest() {
         }
     }
 
+    @Test
+    fun `A social visitor accidentally dropped into dungeon returns to its bench via native stairs`() {
+        val host = member("rimmington", "poh_host")
+        val social = member("rimmington", "poh_social", "downstairs_social")
+        try {
+            act(host)
+            act(social)
+            val base = assertNotNull(host.player.houseBase())
+            val oubliette = roomZone(base, HousePartyLayout.oubliette)
+            val dry = oubliette.toCuboid().first { it.x - oubliette.tile.x == 1 && it.y - oubliette.tile.y == 3 && content.skill.construction.House.isFloorFree(it) }
+            social.player.tele(dry)
+            social.player.levels.set(Skill.Strength, 99)
+            social.player.levels.set(Skill.Constitution, 990)
+            var climbed = false
+            var sat = false
+            repeat(180) {
+                act(host)
+                act(social)
+                tick()
+                climbed = climbed || social.player.tile.level == base.level + 1
+                sat = sat || social.player.get<GameObject>("house_seat")?.id?.contains("bench") == true
+            }
+            assertTrue(climbed, "Accidentally dropped visitor must travel to real dungeon stairs and climb back up; actual ${social.player.tile}")
+            assertTrue(sat, "Returned visitor should take a real bench on the ground floor.")
+        } finally {
+            ownerCleanup(social)
+            ownerCleanup(host)
+        }
+    }
+
     private fun ownerCleanup(bot: Bot) {
         bot.player.leaveHouse()
         get<BotManager>().remove(bot)

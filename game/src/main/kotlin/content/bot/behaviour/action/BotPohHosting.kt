@@ -375,6 +375,10 @@ data object BotPohHosting : BotAction {
         }
         maybeTalk(player, host, base, social, task, world)
         if (player.mode !is EmptyMode || player.steps.isNotEmpty()) return
+        if (task < 4 && player.tile.level == base.level) {
+            returnToGround(player, base, world)
+            return
+        }
         if (social) {
             socialize(player, host, base, world, benchOnly)
             return
@@ -708,6 +712,24 @@ data object BotPohHosting : BotAction {
         if (player.tile != stand) player.walkTo(stand)
     }
 
+    private fun returnToGround(player: Player, base: world.gregs.voidps.type.Zone, world: BotWorld) {
+        // Visitors cannot use the throne-room ladder during challenge mode. Take the ordinary stairs.
+        if (player["house_ring", ""] == "combat" && crossRing(player, inside = true, world)) return
+        val stairs = (objects(base, HousePartyLayout.dungeonStairs) + objects(base, HousePartyLayout.returnStairs))
+            .filter { it.id == "marble_staircase" && it.def(player).options?.contains("Climb-up") == true }
+            .minByOrNull { it.tile.distanceTo(player.tile) } ?: return
+        if (player.tile.zone != stairs.tile.zone) {
+            val closed = player.tile.zone.toCuboid().flatMap { GameObjects.at(it) }
+                .filter { it.id.startsWith("poh_dungeon_") && it.id.endsWith("_closed") && it.tile.distanceTo(player.tile) <= 7 }
+                .minByOrNull { it.tile.distanceTo(stairs.tile) }
+            if (closed != null) {
+                interact(player, closed, "Force", world)
+                return
+            }
+        }
+        interact(player, stairs, "Climb-up", world)
+    }
+
     private fun socialize(player: Player, host: Player, base: world.gregs.voidps.type.Zone, world: BotWorld, benchOnly: Boolean) {
         val tick = GameLoop.tick
         val seed = player.accountName.hashCode().absoluteValue / 6
@@ -806,6 +828,8 @@ data object BotPohHosting : BotAction {
     }
 
     private fun interact(player: Player, target: GameObject, option: String, world: BotWorld) {
+        // InteractObject has no plane field; the server resolves it on the player's current floor.
+        if (target.tile.level != player.tile.level || !GameObjects.contains(target)) return
         val index = target.def(player).options?.indexOf(option) ?: -1
         if (index >= 0) world.execute(player, InteractObject(target.intId, target.x, target.y, index + 1))
     }
