@@ -1253,7 +1253,9 @@ class CastleWarsBotsTest : WorldTest() {
      */
     private fun settle(bot: Player, bots: List<Player>) {
         tick(2)
-        until(100, bots) { bot.contains("go_to_spreading") || bot.mode != EmptyMode || bot.steps.isNotEmpty() }
+        until(100, bots) {
+            bot.contains("go_to_spreading") || bot.mode != EmptyMode || bot.steps.isNotEmpty() || bot.bot.frames.lastOrNull()?.action() is BotGoTo
+        }
     }
 
     private fun until(limit: Int, bots: List<Player>, block: () -> Boolean) {
