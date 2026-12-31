@@ -29,18 +29,18 @@ class BotAllocationCompatibilityTest : WorldTest() {
     fun `Requests remain independent across content manager allocations and can be cancelled`() {
         BotCommands.cancelRequests()
         try {
-            BotCommands.request("stealing_creation", 4)
-            BotCommands.request("barbarian_assault", 3)
-            BotCommands.request("stealing_creation", 1)
-            assertEquals(5, BotCommands.requested("stealing_creation"))
-            assertEquals(3, BotCommands.requested("barbarian_assault"))
-            BotCommands.cancelRequests("stealing_creation")
-            assertEquals(0, BotCommands.requested("stealing_creation"))
-            assertEquals(3, BotCommands.requested("barbarian_assault"))
+            BotCommands.request("poh_hosting_rimmington", 4)
+            BotCommands.request("nex", 3)
+            BotCommands.request("poh_hosting_rimmington", 1)
+            assertEquals(5, BotCommands.requested("poh_hosting_rimmington"))
+            assertEquals(3, BotCommands.requested("nex"))
+            BotCommands.cancelRequests("poh_hosting_rimmington")
+            assertEquals(0, BotCommands.requested("poh_hosting_rimmington"))
+            assertEquals(3, BotCommands.requested("nex"))
         } finally {
             BotCommands.cancelRequests()
         }
-        assertEquals(0, BotCommands.requested("barbarian_assault"))
+        assertEquals(0, BotCommands.requested("nex"))
     }
 
     @Test
@@ -48,15 +48,15 @@ class BotAllocationCompatibilityTest : WorldTest() {
         val commands = scripts.filterIsInstance<BotCommands>().single()
         Settings.load(mapOf("bots.count" to "0", "bots.spawnSeconds" to "1"))
         val oldCounter = commands.counter
-        BotCommands.request("barbarian_assault", 3)
+        BotCommands.request("poh_hosting_yanille", 3)
         try {
             repeat(60) {
-                if (BotCommands.requested("barbarian_assault") > 0) {
+                if (BotCommands.requested("poh_hosting_yanille") > 0) {
                     tick()
                     Thread.sleep(5)
                 }
             }
-            assertEquals(0, BotCommands.requested("barbarian_assault"))
+            assertEquals(0, BotCommands.requested("poh_hosting_yanille"))
             assertTrue(commands.counter >= oldCounter + 3)
             Settings.load(mapOf("bots.count" to "2", "bots.spawnSeconds" to "1"))
             World.timers.start("bot_allocations")
