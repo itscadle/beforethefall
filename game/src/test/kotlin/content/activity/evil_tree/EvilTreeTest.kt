@@ -8,6 +8,7 @@ import content.bot.isBot
 import dialogueContinue
 import dialogueOption
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.runBlocking
 import npcOption
 import objectOption
 import org.junit.jupiter.api.AfterEach
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import world.gregs.voidps.engine.GameLoop
+import world.gregs.voidps.engine.Contexts
 import world.gregs.voidps.engine.client.command.Commands
 import world.gregs.voidps.engine.client.ui.dialogue
 import world.gregs.voidps.engine.data.definition.Rows
@@ -385,10 +387,10 @@ internal class EvilTreeTest : WorldTest() {
         World.timers.start("evil_tree")
         tickIf(limit = 150) {
             Thread.sleep(5)
-            Players.count { it.isBot } < 2
+            Players.count { it.isBot && it.bot.pinned == BotEvilTree.ID } < 2
         }
         val first = Players.filter { it.isBot }.map { it.accountName }.toSet()
-        evilTree.clear()
+        runBlocking(Contexts.Game) { evilTree.clear() }
         tickIf(limit = 100) {
             Thread.sleep(5)
             Players.any { it.isBot }
@@ -398,14 +400,14 @@ internal class EvilTreeTest : WorldTest() {
         World.timers.start("evil_tree")
         tickIf(limit = 150) {
             Thread.sleep(5)
-            Players.count { it.isBot } < 2
+            Players.count { it.isBot && it.bot.pinned == BotEvilTree.ID } < 2
         }
         val second = Players.filter { it.isBot }.map { it.accountName }.toSet()
         assertEquals(2, first.size)
         assertEquals(2, second.size)
         assertTrue(first.intersect(second).isEmpty())
         assertTrue(visitor in Players)
-        evilTree.clear()
+        runBlocking(Contexts.Game) { evilTree.clear() }
         tickIf(limit = 100) {
             Thread.sleep(5)
             Players.any { it.isBot }
