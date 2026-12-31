@@ -6,6 +6,7 @@ import kotlinx.io.readUByte
 import kotlinx.io.readUShort
 import world.gregs.voidps.network.client.Instruction
 import world.gregs.voidps.network.client.instruction.ContinueKey
+import world.gregs.voidps.network.client.instruction.InputActivity
 import world.gregs.voidps.network.login.protocol.Decoder
 
 /**
@@ -14,6 +15,7 @@ import world.gregs.voidps.network.login.protocol.Decoder
 class KeysPressedDecoder : Decoder(BYTE) {
 
     override suspend fun decode(packet: Source): Instruction? {
+        val active = packet.remaining >= 3
         var option: Int? = null
         while (packet.remaining >= 3) {
             val key = packet.readUByte().toInt()
@@ -27,6 +29,6 @@ class KeysPressedDecoder : Decoder(BYTE) {
         if (option != null) {
             return ContinueKey(option)
         }
-        return null
+        return if (active) InputActivity else null
     }
 }

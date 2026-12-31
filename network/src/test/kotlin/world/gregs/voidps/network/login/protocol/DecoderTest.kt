@@ -67,7 +67,7 @@ class DecoderTest {
         InteractInterface(123, 456, 23456, 12, 8), // 11
         InteractInterface(123, 456, 23456, 12, 9), // 42
         MoveInventoryItem(123, 456, 12345, 12, 654, 321, 23456, 21), // 78
-        null, // 69
+        InputActivity, // 69
         LobbyOnlineStatus(123, 200, 21), // 75
         LobbyWorldListRefresh(123456), // 30
         CameraMoved(300, 1024), // 55
@@ -108,10 +108,11 @@ class DecoderTest {
         null, // 71
         Walk(1234, 4321, walk = true), // 35
         Walk(1234, 4321, walk = true, minimap = true), // 82
-        null, // 49
+        InputActivity, // 49
         null, // 8
         SongEnd(12345), // 52
         WorldMapClick(tile = 12345), // 58
+        InputActivity, // 83
     ).mapIndexed { index, expected ->
         val (id, data) = packets[index]
         dynamicTest("Test ${if (expected != null) expected::class.simpleName else "Packet $id"} decoder") {

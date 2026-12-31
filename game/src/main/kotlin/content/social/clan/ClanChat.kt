@@ -47,10 +47,18 @@ class ClanChat(
         }
 
         lobbySpawn {
-            // Unlike the world the last channel isn't rejoined
-            // https://runescape.wiki/w/RuneScape_Lobby?oldid=4437137
+            // Original lobby behaviour does not rejoin the last channel.
             chatType = "clan"
             linkOwnClan(this)
+            if (Settings["world.lobby.rejoinClan", false]) {
+                val current = get("clan_chat", "")
+                if (current.isNotEmpty()) {
+                    val owner = accountDefinitions.clanByAccount(current)?.ownerDisplayName
+                    if (owner != null) {
+                        joinClan(this, owner)
+                    }
+                }
+            }
         }
 
         playerDespawn(::removeMember)

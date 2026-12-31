@@ -140,7 +140,7 @@ object Protocol {
     const val UNKNOWN_38 = 2 // size 6
     const val UNKNOWN_40 = 67 // size 3
     const val UNKNOWN_41 = 14 // size 2
-    const val UNKNOWN_48 = 97 // size 0 - clear packet/ping?
+    const val PING = 97 // size 0
     const val UNKNOWN_49 = 62 // size 4
     const val UNKNOWN_52 = 22 // size 0
     const val UNKNOWN_54 = 96 // size 8

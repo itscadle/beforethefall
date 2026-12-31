@@ -26,6 +26,7 @@ import world.gregs.voidps.network.login.protocol.Decoder
 import world.gregs.voidps.network.login.protocol.decode.LobbyWorldListRefreshDecoder
 import world.gregs.voidps.network.login.protocol.encode.loginLobby
 import world.gregs.voidps.network.login.protocol.encode.logout
+import world.gregs.voidps.network.login.protocol.encode.ping
 import world.gregs.voidps.network.login.protocol.readString
 import world.gregs.voidps.network.login.protocol.writeByte
 import world.gregs.voidps.network.login.protocol.writeText
@@ -83,6 +84,16 @@ class LobbyProtocolTest {
         assertEquals(0, packet.readUByte().toInt())
         assertEquals("world.test:43595", packet.readString())
         assertEquals(0L, packet.remaining)
+    }
+
+    @Test
+    fun `Lobby keepalive uses the native empty ping opcode`() = runTest {
+        val output = ByteChannel(autoFlush = true)
+        val client = Client(output, IsaacCipher(IntArray(4)), null, "localhost")
+        client.ping()
+        client.logout()
+        assertEquals(97, output.readByte().toInt())
+        assertEquals(55, output.readByte().toInt())
     }
 
     @Test

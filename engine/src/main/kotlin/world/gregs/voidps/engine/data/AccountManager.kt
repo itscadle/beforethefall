@@ -1,5 +1,6 @@
 package world.gregs.voidps.engine.data
 
+import world.gregs.voidps.engine.GameLoop
 import world.gregs.voidps.engine.client.message
 import world.gregs.voidps.engine.client.ui.InterfaceOptions
 import world.gregs.voidps.engine.client.ui.Interfaces
@@ -120,6 +121,7 @@ class AccountManager(
     var loadCallback: (Player) -> Unit = {}
 
     fun spawn(player: Player, client: Client?) {
+        player.lastInputTick = GameLoop.tick
         client?.onDisconnecting {
             logout(player, false)
         }

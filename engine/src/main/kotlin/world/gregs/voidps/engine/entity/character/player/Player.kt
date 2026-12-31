@@ -4,6 +4,7 @@ import com.github.michaelbull.logging.InlineLogger
 import kotlinx.coroutines.channels.Channel
 import org.rsmod.game.pathfinder.collision.CollisionStrategy
 import org.rsmod.game.pathfinder.flag.CollisionFlag
+import world.gregs.voidps.engine.GameLoop
 import world.gregs.voidps.engine.client.instruction.InstructionTask
 import world.gregs.voidps.engine.client.ui.InterfaceOptions
 import world.gregs.voidps.engine.client.ui.Interfaces
@@ -55,6 +56,9 @@ class Player(
     val records: MutableMap<String, Int> = mutableMapOf(),
     val recentEvents: MutableList<RecentEvent> = mutableListOf(),
 ) : Character {
+
+    // Session-only; automated gameplay and network keepalives do not reset this.
+    var lastInputTick: Int = GameLoop.tick
 
     override val visuals: PlayerVisuals = PlayerVisuals(body)
     override val blockMove = 0

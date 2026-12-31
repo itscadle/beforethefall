@@ -1,5 +1,6 @@
 import com.github.michaelbull.logging.InlineLogger
 import content.bot.BotManager
+import content.entity.player.IdleLogoutTask
 import content.social.trade.exchange.GrandExchange
 import world.gregs.voidps.engine.client.LobbyTask
 import world.gregs.voidps.engine.client.instruction.InstructionHandlers
@@ -65,6 +66,7 @@ fun getTickStages(
         GameObjects.timers,
         // Tick
         InstructionTask(handlers),
+        IdleLogoutTask(get(), worlds),
         World,
         Instances,
         NPCTask(sequentialNpc),

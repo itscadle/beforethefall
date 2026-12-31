@@ -20,6 +20,7 @@ import world.gregs.voidps.engine.client.variable.start
 import world.gregs.voidps.engine.data.AccountStorage
 import world.gregs.voidps.engine.data.LobbyStorage
 import world.gregs.voidps.engine.data.PlayerSave
+import world.gregs.voidps.engine.data.Settings
 import world.gregs.voidps.engine.data.Storage
 import world.gregs.voidps.engine.data.definition.AccountDefinitions
 import world.gregs.voidps.engine.entity.character.player.Lobby
@@ -50,7 +51,7 @@ internal class LobbyTest : WorldTest() {
 
     @BeforeEach
     fun start() {
-        for (encoder in listOf("Chat", "Clan", "Friends", "LobbyLogin", "Logout", "WorldList")) {
+        for (encoder in listOf("Chat", "Clan", "Friends", "LobbyLogin", "Logout", "Ping", "WorldList")) {
             mockkStatic("world.gregs.voidps.network.login.protocol.encode.${encoder}EncoderKt")
         }
     }
@@ -132,6 +133,29 @@ internal class LobbyTest : WorldTest() {
 
         assertNull(idler.clan)
         assertEquals("owner", idler["clan_chat", ""])
+    }
+
+    @Test
+    fun `Optionally rejoin last clan chat in the lobby`() = runBlocking<Unit> {
+        Settings.load(mapOf("world.lobby.rejoinClan" to "true"))
+        val owner = createPlayer(name = "owner")
+        owner.ownClan?.name = "channel"
+        val (idler, client) = joinLobby("idler") { it.copy(variables = it.variables + ("clan_chat" to "owner")) }
+        assertEquals(owner.ownClan, idler.clan)
+        assertTrue(idler in owner.ownClan!!.members)
+        idler.send(ClanChatJoin(""))
+        tick()
+        leave(client)
+        get<LobbyStorage>().await("idler")
+        assertNull(get<Storage>().load("idler")!!.variables["clan_chat"])
+    }
+
+    @Test
+    fun `Idle lobby sends native keepalives`() = runBlocking<Unit> {
+        val (_, client) = joinLobby("idler")
+        tick(40)
+        verify(exactly = 2) { client.ping() }
+        coVerify(exactly = 0) { client.disconnect() }
     }
 
     @Test

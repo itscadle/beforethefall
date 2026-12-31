@@ -1,6 +1,7 @@
 package world.gregs.voidps.engine.client
 
 import com.github.michaelbull.logging.InlineLogger
+import world.gregs.voidps.engine.GameLoop
 import world.gregs.voidps.engine.Script
 import world.gregs.voidps.engine.client.instruction.InstructionHandlers
 import world.gregs.voidps.engine.client.instruction.InstructionTask
@@ -12,6 +13,7 @@ import world.gregs.voidps.engine.entity.character.player.Player
 import world.gregs.voidps.network.client.Instruction
 import world.gregs.voidps.network.client.instruction.*
 import world.gregs.voidps.network.login.protocol.encode.logout
+import world.gregs.voidps.network.login.protocol.encode.ping
 import world.gregs.voidps.network.login.protocol.encode.sendWorldList
 
 /**
@@ -40,6 +42,10 @@ class LobbyTask(
             }
             val client = player.client ?: continue
             if (player.hasClock("lobby_timeout")) {
+                // The client closes its socket after 30 seconds without inbound data.
+                if (GameLoop.tick % 20 == 0) {
+                    client.ping()
+                }
                 client.flush()
             } else {
                 client.logout()

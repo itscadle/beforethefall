@@ -1,7 +1,10 @@
 package world.gregs.voidps.engine.client.instruction
 
 import com.github.michaelbull.logging.InlineLogger
+import world.gregs.voidps.engine.GameLoop
 import world.gregs.voidps.engine.entity.character.player.Players
+import world.gregs.voidps.network.client.instruction.ContinueKey
+import world.gregs.voidps.network.client.instruction.InputActivity
 import world.gregs.voidps.network.client.instruction.LobbyOnlineStatus
 import world.gregs.voidps.network.client.instruction.LobbyWorldListRefresh
 
@@ -15,6 +18,12 @@ class InstructionTask(
         for (player in Players) {
             for (i in 0 until MAX_INSTRUCTIONS) {
                 val instruction = player.instructions.tryReceive().getOrNull() ?: break
+                if (instruction === InputActivity || instruction is ContinueKey) {
+                    player.lastInputTick = GameLoop.tick
+                    if (instruction === InputActivity) {
+                        continue
+                    }
+                }
                 if (instruction is LobbyOnlineStatus || instruction is LobbyWorldListRefresh) {
                     continue
                 }
