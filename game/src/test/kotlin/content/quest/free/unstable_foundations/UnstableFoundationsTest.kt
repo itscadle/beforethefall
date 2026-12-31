@@ -231,6 +231,9 @@ class UnstableFoundationsTest : WorldTest() {
                 assertEquals(4, player.levels.getMax(if (wood) Skill.Woodcutting else Skill.Mining))
                 assertEquals(UnstableFoundations.EXIT, player.tile)
                 assertNull(player.instance())
+                assertEquals("lumbridge_draynor", player["task_area", ""])
+                assertEquals("lumbridge_draynor", player["task_list_area", ""])
+                io.mockk.verify(atLeast = 1) { client.interfaceVisibility((1056 shl 16) or 122, true) }
                 io.mockk.verify(exactly = 1) { client.interfaceItem((277 shl 16) or 5, if (wood) 1351 else 1265, 1) }
             }
         } finally {
@@ -505,15 +508,29 @@ class UnstableFoundationsTest : WorldTest() {
         val player = tutorial("meet")
         settings.setProperty("world.start.tutorial.skippable", "true")
         val points = player["quest_points", 0]
+        assertEquals(3500, player["task_pinned", -1])
         val vant = NPCs.findOrNull(player.tile.regionLevel, "unstable_sir_vant_door")!!
         player.npcOption(vant, "Talk-to")
         tick(10)
-        player.dialogueOption(2)
-        tick(5)
-        assertFalse(player.inUnstableFoundations)
-        assertEquals(1000, player.questStage(quest))
-        assertEquals(points, player["quest_points", 0])
-        assertEquals(UnstableFoundations.EXIT, player.tile)
+        val client: world.gregs.voidps.network.client.Client = io.mockk.mockk(relaxed = true)
+        player.client = client
+        (player.variables as PlayerVariables).client = client
+        io.mockk.mockkStatic("world.gregs.voidps.network.login.protocol.encode.InterfaceEncodersKt")
+        try {
+            player.dialogueOption(2)
+            tick(5)
+            assertFalse(player.inUnstableFoundations)
+            assertEquals(1000, player.questStage(quest))
+            assertEquals(points, player["quest_points", 0])
+            assertEquals(UnstableFoundations.EXIT, player.tile)
+            assertEquals("lumbridge_draynor", player["task_area", ""])
+            assertEquals("lumbridge_draynor", player["task_list_area", ""])
+            assertNotEquals(3500, player["task_pinned", -1])
+            assertNotEquals(3500, player["task_slot_1", -1])
+            io.mockk.verify(atLeast = 1) { client.interfaceVisibility((1056 shl 16) or 122, true) }
+        } finally {
+            io.mockk.unmockkStatic("world.gregs.voidps.network.login.protocol.encode.InterfaceEncodersKt")
+        }
     }
 
     @Test

@@ -976,6 +976,11 @@ class UnstableFoundations : Script {
         equipment.clear()
         clearInstance()
         tele(EXIT)
+        // The tutorial uses a native task area and an explicitly opened summary.
+        // Restore the normal Lumbridge task list even if that tab is already open.
+        set("task_area", "lumbridge_draynor")
+        set("task_list_area", "lumbridge_draynor")
+        set("task_slot_selected", 0)
         options.set(4, "Trade with")
         options.set(7, "Req Assist")
         if (!skipped) {
@@ -987,6 +992,8 @@ class UnstableFoundations : Script {
             interfaces.sendVisibility(interfaces.gameFrame, GameFrame.tabComponent(name), true)
             if (!hasOpen(name)) open(name)
         }
+        interfaces.sendVisibility("task_system", "summary_overlay", false)
+        interfaces.sendVisibility("task_system", "message_overlay", false)
         if (!skipped) {
             questComplete("Unstable Foundations", "1 Quest Point", "Level 4 ${skill.name}", item = routeTool)
         } else {
