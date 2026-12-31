@@ -75,6 +75,14 @@ sealed class ActionParser {
         }
     }
 
+    object CastleWarsPatrolParser : ActionParser() {
+        override val required = setOf("enemy", "if")
+        override fun parse(map: Map<String, Any>) = BotCastleWarsPatrol(
+            enemy = map["enemy"] as String,
+            condition = requirement(map, "if").single(),
+        )
+    }
+
     object ClearBarricadeParser : ActionParser() {
         override val optional = setOf("id", "radius", "stuck_ticks", "if")
 
@@ -482,6 +490,7 @@ sealed class ActionParser {
             "pray" to PrayParser,
             "clear_barricade" to ClearBarricadeParser,
             "intercept" to InterceptParser,
+            "castle_wars_patrol" to CastleWarsPatrolParser,
             "spec_attack" to SpecAttackParser,
             "drink_potion" to DrinkPotionParser,
             "eat" to EatFoodParser,

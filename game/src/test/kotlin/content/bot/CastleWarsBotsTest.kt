@@ -11,6 +11,7 @@ import content.bot.behaviour.BehaviourState
 import content.bot.behaviour.BotGameWorld
 import content.bot.behaviour.BotWorld
 import content.bot.behaviour.action.BotCastSpell
+import content.bot.behaviour.action.BotCastleWarsPatrol
 import content.bot.behaviour.action.BotChase
 import content.bot.behaviour.action.BotClearBarricade
 import content.bot.behaviour.action.BotFightPlayer
@@ -1144,6 +1145,120 @@ class CastleWarsBotsTest : WorldTest() {
             assertEquals(target, bot.chase?.target)
         }
         assertTrue(states.none { it == BehaviourState.Success })
+    }
+
+    @Test
+    fun `Idle hunter patrols the open gate then attacks an adjacent enemy`() {
+        val (bots, hunter, enemy) = patrolFixture("saradomin")
+        val area = Areas["castle_wars_saradomin_door_front"]
+        hunter.tele(Tile(2425, 3097))
+        tick(2)
+        manager.add(hunter.bot)
+        manager.assign(hunter.bot, "castle_wars_zamorak_hunter")
+        until(100, bots) { hunter.bot.frames.firstOrNull()?.action() !is BotCastleWarsPatrol }
+        val start = hunter.tile
+        until(25, bots) { hunter.tile == start }
+        assertTrue(hunter.tile in area)
+        val adjacent = listOf(hunter.tile.add(1, 0), hunter.tile.add(-1, 0), hunter.tile.add(0, 1), hunter.tile.add(0, -1)).first {
+            BotGameWorld().canTravel(hunter.tile, it.x - hunter.tile.x, it.y - hunter.tile.y)
+        }
+        enemy.tele(adjacent)
+        // A real hostile participant entering the patrol area ends the patrol and starts combat.
+        until(15, bots) { hunter.target != enemy }
+        assertEquals(enemy, hunter.target)
+    }
+
+    @Test
+    fun `Zamorak hunter can invade over a placed Saradomin rope after patrol`() = patrolRope("saradomin", true)
+
+    @Test
+    fun `Saradomin hunter can invade over a placed Zamorak rope after patrol`() = patrolRope("zamorak", true)
+
+    @Test
+    fun `Hunter without a rope finishes a bounded patrol and can resume it`() = patrolRope("saradomin", false)
+
+    private fun patrolRope(enemyTeam: String, placed: Boolean) {
+        val (bots, hunter, enemy) = patrolFixture(enemyTeam)
+        val blue = enemyTeam == "saradomin"
+        val outside = if (blue) Tile(2413, 3080) else Tile(2386, 3127)
+        val rotation = if (blue) 2 else 0
+        if (placed) {
+            val wall = createObject("castle_wars_battlements_${enemyTeam}_climbable", outside, ObjectShape.WALL_STRAIGHT, rotation)
+            enemy.tele(outside)
+            tick(2)
+            enemy.inventory.add("climbing_rope")
+            enemy.itemOnObject(wall, enemy.inventory.indexOf("climbing_rope"))
+            tick(5)
+            assertTrue(GameObjects.findLayerOrNull(outside, ObjectLayer.WALL_DECORATION, "castle_wars_battlements_rope") != null)
+            enemy.tele(if (blue) Tile(2428, 3077, 1) else Tile(2372, 3130, 1))
+            tick(2)
+        }
+        val position = if (blue) Tile(2420, 3092) else Tile(2379, 3116)
+        hunter.tele(position)
+        tick(2)
+        // Keep this fixture within reach of the actual rope while exercising ordinary native walks.
+        setRandom(object : FakeRandom() {
+            override fun nextInt(from: Int, until: Int) = when {
+                from == 2418 && until == 2431 -> 2420
+                from == 3091 && until == 3101 -> 3092
+                from == 2369 && until == 2381 -> 2379
+                from == 3109 && until == 3118 -> 3116
+                else -> super.nextInt(from, until)
+            }
+        })
+        val activity = manager.activity("castle_wars_${hunter["castle_wars_team", ""]}_hunter")!!
+        val index = activity.actions.indexOfFirst { it is BotCastleWarsPatrol }
+        val frame = BehaviourFrame(activity, index = index)
+        val world = BotGameWorld()
+        frame.start(hunter.bot, world)
+        assertEquals(BehaviourState.Running, frame.state)
+        repeat(49) {
+            frame.update(hunter.bot, world)
+            tick()
+            assertEquals(BehaviourState.Running, frame.state)
+        }
+        if (placed) {
+            val landing = ropeLanding(GameObjects.findLayer(outside, ObjectLayer.WALL_DECORATION, "castle_wars_battlements_rope"))
+            assertNotEquals(landing, hunter.tile, "No rope invasion before 50 uninterrupted patrol ticks")
+            var crossed = false
+            repeat(22) {
+                if (frame.state == BehaviourState.Running) frame.update(hunter.bot, world)
+                tick()
+                crossed = crossed || hunter.tile == landing
+            }
+            assertTrue(crossed, describe(bots))
+        } else {
+            repeat(22) {
+                if (frame.state == BehaviourState.Running) frame.update(hunter.bot, world)
+                tick()
+            }
+            assertEquals(BehaviourState.Success, frame.state)
+            frame.timeout = 0
+            frame.start(hunter.bot, world)
+            assertEquals(BehaviourState.Running, frame.state, "No rope should not disable future patrols")
+        }
+    }
+
+    private fun patrolFixture(enemyTeam: String): Triple<List<Player>, Player, Player> {
+        val team = if (enemyTeam == "saradomin") "zamorak" else "saradomin"
+        val bots = startGame(listOf("castle_wars_${team}_hunter", "castle_wars_${team}_guard", "castle_wars_${enemyTeam}_guard", "castle_wars_${enemyTeam}_guard"))
+        for (bot in bots) {
+            manager.remove(bot.bot)
+            bot["auto_retaliate"] = false
+        }
+        val hunter = bots.first()
+        val enemy = bots[2]
+        val blue = enemyTeam == "saradomin"
+        val inside = if (blue) Tile(2426, 3085) else Tile(2373, 3121)
+        val closed = if (blue) Tile(2426, 3088) else Tile(2372, 3119)
+        val opened = if (blue) Tile(2426, 3089) else Tile(2372, 3118)
+        val half = if (blue) "l" else "r"
+        enemy.tele(inside)
+        enemy.objectOption(GameObjects.find(closed, "castle_wars_${enemyTeam}_main_door_${half}_closed"), "Open")
+        until(20, bots) { GameObjects.findOrNull(opened, "castle_wars_${enemyTeam}_main_door_${half}_opened") == null }
+        enemy.tele(if (blue) Tile(2428, 3077, 1) else Tile(2372, 3130, 1))
+        tick(2)
+        return Triple(bots, hunter, enemy)
     }
 
     @Test
