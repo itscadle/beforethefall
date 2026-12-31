@@ -149,6 +149,7 @@ internal class SharedPlayersTest : WorldTest() {
         ChatHistory.clear(other.accountName)
         ChatHistory.clear("remote_sender")
     }
+
     @Test
     fun `Private messages reach another world unless ignored`() {
         val (_, remote) = remote("remote")

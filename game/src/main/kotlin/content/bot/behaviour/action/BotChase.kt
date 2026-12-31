@@ -139,7 +139,8 @@ class BotChase(val target: Player) {
     private fun followRope(bot: Bot, world: BotWorld, radius: Int, crossing: GameObject): BehaviourState? {
         val player = bot.player
         stopFighting(bot)
-        if (++ticks > TIMEOUT || !CastleWars.opposingTeams(player, target) ||
+        if (++ticks > TIMEOUT ||
+            !CastleWars.opposingTeams(player, target) ||
             !player.tile.within(crossing.tile, radius * 2) ||
             GameObjects.findLayerOrNull(crossing.tile, ObjectLayer.WALL_DECORATION, ROPE) != crossing
         ) {
