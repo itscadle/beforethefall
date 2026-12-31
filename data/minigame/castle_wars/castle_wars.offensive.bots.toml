@@ -1,0 +1,19 @@
+[castle_wars_saradomin_offensive_archer]
+template = "castle_wars_offensive_archer"
+timeout = 3000
+fields = { team = "saradomin", enemy = "zamorak", enemy_door = "castle_wars_zamorak_main_door_r_opened", enemy_door_x = 2372, enemy_door_y = 3118, lane = "centre" }
+
+[castle_wars_saradomin_ice_mage]
+template = "castle_wars_ice_mage"
+timeout = 3000
+fields = { team = "saradomin", enemy = "zamorak", enemy_door = "castle_wars_zamorak_main_door_r_opened", enemy_door_x = 2372, enemy_door_y = 3118, lane = "centre" }
+
+[castle_wars_zamorak_offensive_archer]
+template = "castle_wars_offensive_archer"
+timeout = 3000
+fields = { team = "zamorak", enemy = "saradomin", enemy_door = "castle_wars_saradomin_main_door_l_opened", enemy_door_x = 2426, enemy_door_y = 3089, lane = "centre" }
+
+[castle_wars_zamorak_ice_mage]
+template = "castle_wars_ice_mage"
+timeout = 3000
+fields = { team = "zamorak", enemy = "saradomin", enemy_door = "castle_wars_saradomin_main_door_l_opened", enemy_door_x = 2426, enemy_door_y = 3089, lane = "centre" }

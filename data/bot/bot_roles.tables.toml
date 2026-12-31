@@ -222,6 +222,34 @@ min = 1
 builds = [["bot_builds.melee_low", 1], ["bot_builds.melee_mid", 3], ["bot_builds.melee_high", 4], ["bot_builds.melee_elite", 2]]
 combat_style = "slash"
 
+[.castle_wars_saradomin_offensive_archer]
+activity = "castle_wars_saradomin_offensive_archer"
+weight = 2
+min = 1
+builds = [["bot_builds.ranged_high", 4], ["bot_builds.ranged_elite", 2]]
+combat_style = "rapid"
+
+[.castle_wars_saradomin_ice_mage]
+activity = "castle_wars_saradomin_ice_mage"
+weight = 2
+min = 1
+builds = [["bot_builds.magic_high", 4], ["bot_builds.magic_elite", 2]]
+combat_style = "accurate"
+
+[.castle_wars_zamorak_offensive_archer]
+activity = "castle_wars_zamorak_offensive_archer"
+weight = 2
+min = 1
+builds = [["bot_builds.ranged_high", 4], ["bot_builds.ranged_elite", 2]]
+combat_style = "rapid"
+
+[.castle_wars_zamorak_ice_mage]
+activity = "castle_wars_zamorak_ice_mage"
+weight = 2
+min = 1
+builds = [["bot_builds.magic_high", 4], ["bot_builds.magic_elite", 2]]
+combat_style = "accurate"
+
 [.castle_wars_saradomin_escort]
 activity = "castle_wars_saradomin_escort"
 weight = 2

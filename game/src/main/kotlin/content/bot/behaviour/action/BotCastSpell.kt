@@ -47,15 +47,22 @@ data class BotCastSpell(
     val kite: Boolean = true,
     val area: String? = null,
     val priority: Condition? = null,
+    val iceOnly: Boolean = false,
+    val interrupt: Boolean = false,
 ) : BotAction {
     override fun update(bot: Bot, world: BotWorld, frame: BehaviourFrame): BehaviourState? {
         // Success first so a retreat-by-teleport (bot now outside `area`) can complete the
         // activity even at low HP — otherwise eat() spins forever when food is exhausted.
         if (success?.check(bot.player) == true) return BehaviourState.Success
+        if (iceOnly && iceSpell(bot.player) == null) {
+            if (engagedTarget(bot) != null) bot.player.mode = EmptyMode
+            return BehaviourState.Success
+        }
         val target = engagedTarget(bot)
         if (target != null) return handleCombat(bot, world, target)
         if (bot.mode is PlayerOnFloorItemInteract) return BehaviourState.Running
-        if (bot.mode is EmptyMode) return search(bot, world)
+        if (interrupt && bot.player.delayed) return BehaviourState.Running
+        if (bot.mode is EmptyMode || interrupt) return search(bot, world)
         return null
     }
 
@@ -132,6 +139,10 @@ data class BotCastSpell(
         if (!engage(bot, world, target)) {
             return BehaviourState.Failed(Reason.Invalid("Invalid player interaction: ${target.index}"))
         }
+        if (interrupt) {
+            // Let a reactive caster finish its engagement instead of resuming a queued route.
+            while (bot.frames.size > 1) bot.frames.pop()
+        }
         // Open a brief window for fight-start reactives (e.g. boost potions) to fire once
         // per new engagement; gated on this clock so they don't re-drink on every decay tick.
         player.start("fight_starting", 5)
@@ -199,11 +210,15 @@ data class BotCastSpell(
      */
     private fun spellbook(bot: Bot): String {
         val player = bot.player
+        if (iceOnly) return ANCIENT_SPELLBOOK
         if (bot.levels.get(Skill.Magic) < ICE_RUSH_LEVEL) return MODERN_SPELLBOOK
         return if (castable(player, ANCIENT_SPELLBOOK, "ice_rush")) ANCIENT_SPELLBOOK else MODERN_SPELLBOOK
     }
 
+    private fun iceSpell(player: Player): String? = ICE_SPELLS.firstOrNull { castable(player, ANCIENT_SPELLBOOK, it) }
+
     private fun chooseSpell(bot: Bot, target: Player): String? {
+        if (iceOnly) return iceSpell(bot.player)
         if (spellbook(bot) == MODERN_SPELLBOOK) {
             return MODERN_ATTACKS.firstOrNull { castable(bot.player, MODERN_SPELLBOOK, it) }
         }
@@ -241,6 +256,7 @@ data class BotCastSpell(
 
     private companion object {
         private const val ICE_RUSH_LEVEL = 58
+        private val ICE_SPELLS = listOf("ice_barrage", "ice_blitz", "ice_burst", "ice_rush")
 
         /**
          * Autocast attacks, best first

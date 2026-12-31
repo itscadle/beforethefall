@@ -36,6 +36,7 @@ import content.entity.player.effect.energy.runEnergy
 import content.minigame.castle_wars.CastleWars
 import content.minigame.castle_wars.CastleWarsBattlements.Companion.ropeLanding
 import content.minigame.castle_wars.CastleWarsFlag
+import content.skill.magic.spell.spellBook
 import content.skill.melee.weapon.multiTargets
 import content.skill.prayer.praying
 import content.skill.summoning.follower
@@ -134,45 +135,125 @@ class CastleWarsBotsTest : WorldTest() {
     }
 
     @Test
-    fun `Allocation adds an escort and an archer, then mages, then a single catapult operator to each team as it grows`() {
+    fun `Allocation adds offensive ranged and ice roles before the existing static roles`() {
         val twelve = allocate(12)
-        for (team in listOf("saradomin", "zamorak")) {
-            assertEquals(1, (twelve["castle_wars_${team}_escort"] ?: 0) + (twelve["castle_wars_${team}_archer"] ?: 0), team)
-        }
         val fourteen = allocate(14)
-        for (team in listOf("saradomin", "zamorak")) {
-            assertEquals(1, fourteen["castle_wars_${team}_escort"], team)
-            assertEquals(1, fourteen["castle_wars_${team}_archer"], team)
-            assertEquals(null, fourteen["castle_wars_${team}_mage"], team)
-        }
         val sixteen = allocate(16)
-        for (team in listOf("saradomin", "zamorak")) {
-            assertEquals(1, sixteen["castle_wars_${team}_mage"], team)
-            assertEquals(null, sixteen["castle_wars_${team}_wall_mage"], team)
-        }
         val eighteen = allocate(18)
-        for (team in listOf("saradomin", "zamorak")) {
-            assertEquals(1, eighteen["castle_wars_${team}_wall_mage"], team)
-            assertEquals(null, eighteen["castle_wars_${team}_catapult"], team)
-        }
         val twenty = allocate(20)
+        val twentyTwo = allocate(22)
+        val twentyFour = allocate(24)
         for (team in listOf("saradomin", "zamorak")) {
-            assertEquals(1, twenty["castle_wars_${team}_catapult"], team)
+            assertEquals(1, twelve["castle_wars_${team}_offensive_archer"], team)
+            assertEquals(null, twelve["castle_wars_${team}_ice_mage"], team)
+            assertEquals(1, fourteen["castle_wars_${team}_offensive_archer"], team)
+            assertEquals(1, fourteen["castle_wars_${team}_ice_mage"], team)
+            assertEquals(7, fourteen.filterKeys { it.startsWith("castle_wars_$team") }.values.sum(), team)
+            assertEquals(null, fourteen["castle_wars_${team}_escort"], team)
+            assertEquals(null, fourteen["castle_wars_${team}_archer"], team)
+            assertEquals(null, fourteen["castle_wars_${team}_mage"], team)
+            assertEquals(1, (sixteen["castle_wars_${team}_escort"] ?: 0) + (sixteen["castle_wars_${team}_archer"] ?: 0), team)
+            assertEquals(1, eighteen["castle_wars_${team}_escort"], team)
+            assertEquals(1, eighteen["castle_wars_${team}_archer"], team)
+            assertEquals(1, twenty["castle_wars_${team}_mage"], team)
+            assertEquals(1, twentyTwo["castle_wars_${team}_wall_mage"], team)
+            assertEquals(1, twentyFour["castle_wars_${team}_catapult"], team)
         }
         // There is no population cap, only the single catapult operator, mages, and the defenders, battlement and top floor bots are limited
-        val members = allocated(120)
+        val members = allocated(124)
         val large = members.groupingBy { it.role!! }.eachCount()
-        assertEquals(120, large.values.sum())
+        assertEquals(124, large.values.sum())
         for (team in listOf("saradomin", "zamorak")) {
             assertEquals(1, large["castle_wars_${team}_catapult"])
-            assertTrue(large.getValue("castle_wars_${team}_mage") in 2..3)
+            assertTrue(large.getValue("castle_wars_${team}_mage") in 1..3)
             assertTrue(large.getValue("castle_wars_${team}_wall_mage") in 1..2)
             assertTrue(large.getValue("castle_wars_${team}_guard") > 1)
-            assertTrue(large.getValue("castle_wars_${team}_skirmisher_north_east") > 3, large.toString())
-            assertTrue(large.getValue("castle_wars_${team}_skirmisher_south_west") > 3, large.toString())
-            assertEquals(60, large.filterKeys { it.startsWith("castle_wars_$team") }.values.sum(), team)
+            assertTrue(large.getValue("castle_wars_${team}_skirmisher_north_east") >= 3, large.toString())
+            assertTrue(large.getValue("castle_wars_${team}_skirmisher_south_west") >= 3, large.toString())
+            assertEquals(62, large.filterKeys { it.startsWith("castle_wars_$team") }.values.sum(), team)
         }
         assertTrue(allocation().allocate(members) != null)
+    }
+
+    @Test
+    fun `Saradomin offensive archer collects a rope and fires real ammunition at the enemy gate`() =
+        offensiveRanged("saradomin", "zamorak")
+
+    @Test
+    fun `Zamorak offensive archer collects a rope and fires real ammunition at the enemy gate`() =
+        offensiveRanged("zamorak", "saradomin")
+
+    @Test
+    fun `Saradomin ice mage collects a rope and freezes at the enemy gate using real runes`() =
+        offensiveIce("saradomin", "zamorak")
+
+    @Test
+    fun `Zamorak ice mage collects a rope and freezes at the enemy gate using real runes`() =
+        offensiveIce("zamorak", "saradomin")
+
+    private fun offensiveFixture(team: String, enemy: String, role: String): Pair<List<Player>, Player> {
+        val bots = startGame(listOf("castle_wars_${team}_$role", "castle_wars_${team}_guard", "castle_wars_${enemy}_guard", "castle_wars_${enemy}_guard"))
+        val player = bots.first()
+        for (other in bots.drop(1)) {
+            manager.remove(other.bot)
+            other["auto_retaliate"] = false
+            other.tele(Areas["castle_wars_${other["castle_wars_team", ""]}_start_room"].random())
+        }
+        until(1000, bots) { player.tile !in Areas["castle_wars_${enemy}_door_front"] }
+        assertEquals(1, player.inventory.count("climbing_rope"), "The role must take an actual rope from supplies")
+        assertTrue(player.inventory.spaces >= 2, "The role leaves room for a teammate or enemy flag")
+        assertTrue(player.bot.frames.first().behaviour.actions.any { it is BotCastleWarsPatrol }, "The role uses the native rope-placement and climbing patrol")
+        val opponent = bots[2]
+        val gate = if (enemy == "saradomin") Tile(2426, 3095) else Tile(2374, 3113)
+        player.tele(gate)
+        opponent.tele(gate.addY(if (enemy == "saradomin") 3 else -3))
+        opponent.experience.set(Skill.Constitution, Level.experience(Skill.Constitution, 99))
+        opponent.levels.set(Skill.Constitution, 990)
+        setRandom(object : FakeRandom() {
+            override fun nextInt(from: Int, until: Int) = until - 1
+        })
+        return bots to opponent
+    }
+
+    private fun offensiveRanged(team: String, enemy: String) {
+        val (bots, opponent) = offensiveFixture(team, enemy, "offensive_archer")
+        val archer = bots.first()
+        val ammo = archer.equipped(EquipSlot.Ammo)
+        assertTrue(ammo.amount >= 1000)
+        assertTrue(archer.equipped(EquipSlot.Weapon).id.contains("bow"))
+        val frame = archer.bot.frames.first()
+        frame.index = frame.behaviour.actions.indexOfFirst { it is BotFightPlayer }
+        assertTrue(frame.index >= 0)
+        frame.state = BehaviourState.Running
+        val before = opponent.levels.get(Skill.Constitution)
+        until(60, bots) { opponent.levels.get(Skill.Constitution) >= before || archer.equipped(EquipSlot.Ammo).amount >= ammo.amount }
+        assertTrue(archer.equipped(EquipSlot.Ammo).amount < ammo.amount)
+        assertTrue(opponent.levels.get(Skill.Constitution) < before)
+    }
+
+    private fun offensiveIce(team: String, enemy: String) {
+        val (bots, opponent) = offensiveFixture(team, enemy, "ice_mage")
+        val mage = bots.first()
+        assertTrue(mage.levels.getMax(Skill.Magic) >= 82)
+        val before = mage.inventory.count("death_rune")
+        assertTrue(before > 100)
+        // Low health must not switch a dedicated ice role to blood spells.
+        mage.inventory.removeToLimit("bandages_castle_wars", 28)
+        mage.levels.set(Skill.Constitution, mage.levels.getMax(Skill.Constitution) / 3)
+        val frame = mage.bot.frames.first()
+        frame.index = frame.behaviour.actions.indexOfFirst { it is BotCastSpell }
+        assertTrue(frame.index >= 0)
+        assertTrue((frame.behaviour.actions[frame.index] as BotCastSpell).iceOnly)
+        frame.state = BehaviourState.Running
+        until(60, bots) { !opponent.frozen || mage.inventory.count("death_rune") >= before }
+        assertEquals("ancient_spellbook", mage.spellBook)
+        assertTrue(mage["autocast_spell", ""].startsWith("ice_"))
+        assertTrue(mage.inventory.count("death_rune") < before)
+        val frozenAt = opponent.tile
+        opponent.walkTo(frozenAt.addX(2))
+        tick(3)
+        assertTrue(opponent.frozen)
+        assertEquals(frozenAt, opponent.tile)
     }
 
     @Test
