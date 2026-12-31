@@ -14,6 +14,7 @@ import content.minigame.duel_arena.Duel
 import content.minigame.duel_arena.DuelStage
 import content.minigame.duel_arena.duel
 import content.minigame.stealing_creation.StealingCreation
+import content.skill.construction.HouseOubliette.Companion.familiarMayAttackTentacle
 import content.skill.magic.spell.spell
 import content.skill.melee.weapon.combatStyle
 import content.skill.ranged.ammo
@@ -42,6 +43,8 @@ import world.gregs.voidps.network.login.protocol.visual.update.player.EquipSlot
 object Target {
     fun attackable(source: Character, target: Character, message: Boolean = true, deathPrayer: Boolean = false): Boolean {
         if (target is NPC) {
+            val tentacle = target.id == "poh_tentacle"
+            if (tentacle && !familiarMayAttackTentacle(source, target)) return false
             if (target.id.startsWith("door_support") && NPCDefinitions.get(target.id).options[1] == "Destroy") {
                 return true
             }
@@ -66,7 +69,7 @@ object Target {
                 if (!target.def(source).options.contains("Attack")) {
                     return false
                 }
-            } else if (target.ownerIndex == -1 && !target.def.options.contains("Attack")) {
+            } else if (target.ownerIndex == -1 && !target.def.options.contains("Attack") && !tentacle) {
                 // A familiar's base form deliberately has no "Attack" option (its owner can't click
                 // it) yet npcs must still fight back against one - combat() re-validates every tick.
                 return false

@@ -7,13 +7,22 @@ import content.skill.construction.HouseGrid.roomPosition
 import content.skill.construction.HouseGrid.roomZone
 import content.skill.construction.HouseHotspots.houseFurniture
 import content.skill.construction.HouseRooms.houseRoom
+import content.skill.summoning.canFight
+import content.skill.summoning.commandFamiliarAttack
+import content.skill.summoning.follower
+import world.gregs.voidps.engine.GameLoop
 import world.gregs.voidps.engine.Script
+import world.gregs.voidps.engine.entity.character.Character
 import world.gregs.voidps.engine.entity.character.areaSound
+import world.gregs.voidps.engine.entity.character.mode.combat.CombatMovement
 import world.gregs.voidps.engine.entity.character.move.tele
+import world.gregs.voidps.engine.entity.character.npc.NPC
 import world.gregs.voidps.engine.entity.character.npc.NPCs
 import world.gregs.voidps.engine.entity.character.player.Player
+import world.gregs.voidps.engine.entity.character.player.Players
 import world.gregs.voidps.engine.entity.character.player.clearRenderEmote
 import world.gregs.voidps.engine.entity.character.player.renderEmote
+import world.gregs.voidps.engine.entity.character.player.skill.Skill
 import world.gregs.voidps.engine.entity.character.sound
 import world.gregs.voidps.engine.timer.Timer
 import world.gregs.voidps.type.Zone
@@ -68,7 +77,7 @@ class HouseOubliette : Script {
                 "flame_pit" -> directHit(random.nextInt(12, 37))
                 // https://runescape.wiki/w/Tentacle_pool?oldid=4299066
                 "tentacle_pool" -> if (random.nextInt(3) == 0) { // Guessed
-                    val tentacle = NPCs.add("poh_tentacle", tile, ticks = 3)
+                    val tentacle = tentacle()
                     tentacle.anim("tentacle_monster_attack")
                     areaSound("poh_tentacle_hit", tile)
                     directHit(random.nextInt(0, 41))
@@ -77,13 +86,64 @@ class HouseOubliette : Script {
             Timer.CONTINUE
         }
 
+        npcSpawn("poh_tentacle") {
+            if (contains("poh_tentacle_victim")) softTimers.start("poh_tentacle_familiar")
+        }
+        npcTimerStart("poh_tentacle_familiar") { 1 }
+        npcTimerTick("poh_tentacle_familiar") {
+            // The normal death queue owns the drop and despawn for a defeated tentacle.
+            if (dead) return@npcTimerTick Timer.CANCEL
+            val hp = levels.get(Skill.Constitution)
+            // A familiar landing real hits keeps this particular tentacle present until the fight resolves.
+            if (hp < get("poh_tentacle_previous_hp", 200)) set("poh_tentacle_until", GameLoop.tick + 15)
+            set("poh_tentacle_previous_hp", hp)
+            val victim = get<String>("poh_tentacle_victim")?.let(Players::findByAccount)
+            val familiar = victim?.follower
+            if (victim == null || familiar == null || !familiarMayAttackTentacle(familiar, this) || GameLoop.tick >= get("poh_tentacle_until", 0)) {
+                NPCs.remove(this)
+                return@npcTimerTick Timer.CANCEL
+            }
+            if (familiar.mode !is CombatMovement) victim.commandFamiliarAttack(this, silent = true)
+            Timer.CONTINUE
+        }
+
         timerStop("oubliette") {
+            remove<NPC>("poh_active_tentacle")?.takeIf { !it.dead && NPCs.indexed(it.index) === it }?.let { NPCs.remove(it) }
             softTimers.clear("oubliette_swim")
             clearRenderEmote()
         }
     }
 
+    private fun Player.tentacle(): NPC {
+        val familiar = follower
+        // Preserve the ordinary three-tick visual when no combat familiar can help.
+        if (familiar == null || !familiar.canFight() || familiar.dead || familiar.tile.level != tile.level || familiar.tile.zone != tile.zone) {
+            return NPCs.add("poh_tentacle", tile, ticks = 3)
+        }
+        val existing = get<NPC>("poh_active_tentacle")
+        if (existing != null && !existing.dead && NPCs.indexed(existing.index) === existing) return existing
+        // A finite lifetime lets a familiar land normal attacks without keeping orphaned hazards alive.
+        val npc = NPCs.add("poh_tentacle", tile)
+        npc["poh_tentacle_victim"] = accountName
+        npc["poh_tentacle_until"] = GameLoop.tick + 15
+        set("poh_active_tentacle", npc)
+        return npc
+    }
+
     companion object {
+        /** The 634 NPC has no player attack option. Only the actual victim's combat familiar may target it. */
+        fun familiarMayAttackTentacle(source: Character, tentacle: NPC): Boolean {
+            if (source !is NPC || source.dead || source.ownerIndex < 0 || tentacle.dead || tentacle.id != "poh_tentacle") return false
+            val victim = Players.indexed(source.ownerIndex) ?: return false
+            return victim.follower === source &&
+                source.canFight() &&
+                tentacle.get<String>("poh_tentacle_victim") == victim.accountName &&
+                victim.oublietteFloor() == "tentacle_pool" &&
+                victim.tile.zone == tentacle.tile.zone &&
+                source.tile.zone == tentacle.tile.zone &&
+                victim.houseOwner()?.get("house_challenge_mode", false) == true
+        }
+
         /** The harmful floor the player is currently standing on, not just the room's furniture. */
         fun Player.oublietteFloor(): String? {
             val base = houseBase() ?: return null

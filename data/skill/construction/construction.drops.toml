@@ -62,3 +62,8 @@ drops = [
     { id = "mithril_platelegs", chance = 4 },
     { id = "mithril_plateskirt", chance = 4 },
 ]
+
+# https://runescape.wiki/w/Oubliette?oldid=3562329
+[poh_tentacle_drop_table]
+type = "all"
+drops = [{ id = "bones" }]

@@ -140,3 +140,7 @@ target_hit = { offense = "dragonfire", special = true, max = 550 }
 [poh_pit_iron_dragon.fireball]
 clone = "iron_dragon.fireball"
 target_hit = { offense = "dragonfire", special = true, max = 550 }
+
+# The hazard attacks via HouseOubliette rather than ordinary NPC combat.
+[poh_tentacle]
+death_anim = ""

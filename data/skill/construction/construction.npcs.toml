@@ -719,10 +719,15 @@ id = 9293
 [poh_overgrowncat_hell]
 id = 9294
 
-# Oubliette pool tentacles can't be attacked back
-# https://runescape.wiki/w/Tentacle_pool?oldid=4299066
+# January 16, 2011: players cannot attack the tentacle directly; combat familiars can kill it (200 LP).
+# https://runescape.wiki/w/Tentacle_pool_(historical)?oldid=3744655
 [poh_tentacle]
 id = 3580
+hitpoints = 200
+retaliates = false
+combat_exp = false
+slayer_xp = 0
+combat_def = "poh_tentacle"
 
 # Life points from https://runescape.wiki/w/Dungeon_pit?oldid=3881946, other levels are guessed
 [poh_pit_dog]

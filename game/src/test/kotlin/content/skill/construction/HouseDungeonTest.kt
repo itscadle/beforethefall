@@ -3,6 +3,7 @@ package content.skill.construction
 import FakeRandom
 import WorldTest
 import containsMessage
+import content.entity.combat.Target
 import content.entity.obj.door.Door
 import content.quest.instance
 import content.quest.joinInstance
@@ -18,6 +19,8 @@ import content.skill.construction.HouseGrid.roomZone
 import content.skill.construction.HouseHotspots.addHouseFurniture
 import content.skill.construction.HouseRooms.addHouseRoom
 import content.skill.construction.HouseRooms.removeHouseRoom
+import content.skill.summoning.follower
+import content.skill.summoning.summonFamiliar
 import dialogueContinue
 import dialogueOption
 import intEntry
@@ -28,6 +31,7 @@ import org.junit.jupiter.params.provider.CsvSource
 import world.gregs.voidps.engine.client.ui.dialogue
 import world.gregs.voidps.engine.client.ui.hasOpen
 import world.gregs.voidps.engine.data.definition.AnimationDefinitions
+import world.gregs.voidps.engine.data.definition.NPCDefinitions
 import world.gregs.voidps.engine.data.definition.RenderEmoteDefinitions
 import world.gregs.voidps.engine.data.definition.Tables
 import world.gregs.voidps.engine.entity.character.mode.combat.CombatMovement
@@ -39,6 +43,7 @@ import world.gregs.voidps.engine.entity.character.player.Player
 import world.gregs.voidps.engine.entity.character.player.appearance
 import world.gregs.voidps.engine.entity.character.player.skill.Skill
 import world.gregs.voidps.engine.entity.character.player.skill.level.Level
+import world.gregs.voidps.engine.entity.item.floor.FloorItems
 import world.gregs.voidps.engine.entity.obj.GameObject
 import world.gregs.voidps.engine.entity.obj.GameObjects
 import world.gregs.voidps.engine.get
@@ -102,6 +107,43 @@ class HouseDungeonTest : WorldTest() {
         override fun nextInt(until: Int) = if (until == 256) value else 0
         override fun nextInt(from: Int, until: Int) = from
     })
+
+    @Test
+    fun `Only the trapped player's combat familiar can kill a 200 LP tentacle for bones`() {
+        val owner = createOwner("oubliette", "oubliette_prison" to "bone_cage", "oubliette_floor" to "tentacle_pool")
+        owner.enterPortal()
+        val center = owner.zone(below).tile.add(3, 3)
+        val guest = guest(owner, center)
+        val spectator = guest(owner, center.addX(1), "spectator")
+        guest.levels.set(Skill.Summoning, 99)
+        assertTrue(guest.summonFamiliar(NPCDefinitions.get("spirit_kyatt_familiar"), restart = false))
+        tick(3)
+        val familiar = assertNotNull(guest.follower)
+        familiar.tele(center.addY(1))
+        val other = createNPC("giant_rat", center.addX(1))
+        setRandom(object : FakeRandom() {
+            override fun nextInt(until: Int) = if (until == 3) 0 else until - 1
+            override fun nextInt(from: Int, until: Int) = if (from == 0 && until == 41) 0 else until - 1
+        })
+        owner.startChallenge(pvp = false)
+        tickIf(10) { guest.get<NPC>("poh_active_tentacle") == null }
+        val tentacle = assertNotNull(guest.get<NPC>("poh_active_tentacle"))
+        tickIf(5) { NPCs.indexed(tentacle.index) !== tentacle }
+        assertEquals(200, tentacle.levels.getMax(Skill.Constitution))
+        assertFalse(Target.attackable(guest, tentacle, message = false))
+        assertFalse(Target.attackable(spectator, tentacle, message = false))
+        assertFalse(Target.attackable(other, tentacle, message = false))
+        assertTrue(Target.attackable(familiar, tentacle, message = false))
+        val tile = tentacle.tile
+        val initial = tentacle.levels.get(Skill.Constitution)
+        tickIf(12) { tentacle.levels.get(Skill.Constitution) == initial }
+        assertTrue(tentacle.levels.get(Skill.Constitution) < initial, "The familiar must land ordinary combat damage.")
+        tickIf(35) { FloorItems.at(tile).none { it.id == "bones" } }
+        assertTrue(FloorItems.at(tile).any { it.id == "bones" }, "A real familiar kill drops bones via the normal NPC death code.")
+        owner.stopChallenge()
+        tick(5)
+        assertTrue(NPCs.none { it.id == "poh_tentacle" && it.get<String>("poh_tentacle_victim") == guest.accountName && !it.dead })
+    }
 
     @Test
     fun `Challenge mode swaps guards with monsters`() {
@@ -212,13 +254,14 @@ class HouseDungeonTest : WorldTest() {
         var simultaneous = false
         repeat(12) {
             tick()
-            simultaneous = simultaneous || monsters.all { npc ->
-                when (val mode = npc.mode) {
-                    is CombatMovement -> mode.target === guests
-                    is Interact -> mode.target === guests
-                    else -> false
+            simultaneous = simultaneous ||
+                monsters.all { npc ->
+                    when (val mode = npc.mode) {
+                        is CombatMovement -> mode.target === guests
+                        is Interact -> mode.target === guests
+                        else -> false
+                    }
                 }
-            }
         }
         assertTrue(guests.contains("in_multi_combat"), "Guest at ${guests.tile}, owner=${guests["house_owner", ""]}, hp=${guests.levels.get(Skill.Constitution)}")
         assertTrue(simultaneous, "Both native guards must engage the same dungeon guest: ${monsters.map { it.mode }}")
