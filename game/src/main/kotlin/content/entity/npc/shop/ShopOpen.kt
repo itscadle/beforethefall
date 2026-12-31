@@ -50,9 +50,12 @@ class ShopOpen(val inventoryDefinitions: InventoryDefinitions) : Script {
             open("shop_side")
             val inventorySample = "${id}_sample"
 
-            set("free_inventory", inventoryDefinitions.get(inventorySample).id)
-            val sample = openShopInventory(this, inventorySample)
-            interfaceOptions.unlockAll("shop", "sample", 0 until sample.size * 5)
+            val sampleDefinition = inventoryDefinitions.getOrNull(inventorySample)
+            set("free_inventory", sampleDefinition?.id ?: -1)
+            if (sampleDefinition != null) {
+                val sample = openShopInventory(this, inventorySample)
+                interfaceOptions.unlockAll("shop", "sample", 0 until sample.size * 5)
+            }
 
             set("main_inventory", definition.id)
             val main = openShopInventory(this, id)

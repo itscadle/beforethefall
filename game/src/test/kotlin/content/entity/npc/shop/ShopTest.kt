@@ -4,8 +4,11 @@ import WorldTest
 import interfaceOption
 import npcOption
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import world.gregs.voidps.engine.entity.item.Item
 import world.gregs.voidps.engine.inv.add
 import world.gregs.voidps.engine.inv.inventory
@@ -28,6 +31,46 @@ internal class ShopTest : WorldTest() {
         assertTrue(player.inventory.count("coins") < 1000)
         assertEquals(1, player.inventory.count("iron_battleaxe"))
         assertEquals(9, shop.count("iron_battleaxe"))
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+        "cassie, cassies_shield_shop, wooden_shield",
+        "wistan, burthorpe_supplies, empty_pot",
+        "louie_legs, louies_armoured_legs_bazaar, bronze_platelegs",
+        "aemad, aemads_adventuring_supplies, vial_of_water",
+        "thessalia, thessalias_fine_clothes, white_apron",
+    )
+    fun `Shops without free samples open and sell their normal stock`(npcId: String, shopId: String, itemId: String) {
+        val player = createPlayer(emptyTile)
+        val npc = createNPC(npcId, emptyTile.addY(1))
+        player.inventory.add("coins", 10000)
+        player.npcOption(npc, "Trade")
+        tick(4)
+
+        assertEquals(shopId, player.shop())
+        assertEquals(-1, player["free_inventory", -1])
+        assertFalse(player.inventories.contains("${shopId}_sample"))
+        val stock = player.shopInventory(false)
+        val count = stock.count(itemId)
+        assertTrue(count > 0)
+        player.interfaceOption("shop", "stock", "Buy-1", item = Item(itemId), slot = 0)
+        tick()
+        assertEquals(1, player.inventory.count(itemId))
+        assertEquals(count - 1, stock.count(itemId))
+    }
+
+    @Test
+    fun `Opening a shop without samples clears the previous free sample selection`() {
+        val player = createPlayer(emptyTile)
+        player.openShop("bobs_brilliant_axes")
+        assertTrue(player["free_inventory", -1] >= 0)
+        assertTrue(player.inventories.contains("bobs_brilliant_axes_sample"))
+
+        player.openShop("cassies_shield_shop")
+        assertEquals(-1, player["free_inventory", -1])
+        assertFalse(player.inventories.contains("cassies_shield_shop_sample"))
+        assertTrue(player.shopInventory(false).contains("wooden_shield"))
     }
 
     @Test
