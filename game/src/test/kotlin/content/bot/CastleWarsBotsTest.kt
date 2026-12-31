@@ -348,7 +348,12 @@ class CastleWarsBotsTest : WorldTest() {
         })
         bot.levels.drain(Skill.Constitution, 1000)
         until(20, bots) { bot.tile !in room }
-        until(22, bots) { bot.inventory.count("bandages_castle_wars") == 0 }
+        // Time the beginning of the supply action separately from walking to the table.
+        until(21, bots) {
+            val action = bot.bot.frames.firstOrNull()?.action() as? BotInteractObject
+            action?.id?.startsWith("castle_wars_counter_bandages_") != true && bot.inventory.count("bandages_castle_wars") == 0
+        }
+        until(8, bots) { bot.inventory.count("bandages_castle_wars") == 0 }
         until(25, bots) { bot.tile in room }
         assertEquals(20, bot.inventory.count("bandages_castle_wars"))
         assertEquals(team, CastleWars.playingTeam(bot))
