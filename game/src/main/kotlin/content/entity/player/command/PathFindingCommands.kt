@@ -5,6 +5,7 @@ import content.bot.BotManager
 import content.bot.behaviour.BehaviourFrame
 import content.bot.behaviour.action.BotGoTo
 import content.bot.behaviour.navigation.NavigationGraph
+import content.bot.behaviour.navigation.NodeSearch
 import content.bot.behaviour.setup.Resolver
 import content.bot.bot
 import content.bot.isBot
@@ -141,7 +142,7 @@ class PathFindingCommands(val patrols: PatrolDefinitions) : Script {
             println(
                 "Path took ${
                     measureNanoTime {
-                        graph.findNearest(this, output, "bank")
+                        graph.findNearest(this, output, "bank", NodeSearch(Collisions.map))
                     }
                 }ns",
             )

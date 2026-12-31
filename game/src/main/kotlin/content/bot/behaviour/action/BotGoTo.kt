@@ -37,11 +37,18 @@ data class BotGoTo(val target: String) : BotAction {
     }
 
     companion object {
+        private const val NEARBY = 10
+
         internal fun queueRoute(success: Boolean, list: MutableList<Int>, world: BotWorld, bot: Bot, target: String): BehaviourState {
             if (!success) {
                 return BehaviourState.Failed(Reason.NoRoute)
             }
             val actions = mutableListOf<BotAction>()
+            // Walk to the first route node before attempting distant object interactions.
+            val start = list.firstOrNull()?.let { world.startTile(it) }
+            if (start != null && !bot.tile.within(start, NEARBY)) {
+                actions.add(BotWalkTo(start.x, start.y))
+            }
             var nav: NavigationShortcut? = null
             for (edge in list) {
                 val shortcut = world.shortcut(edge)
