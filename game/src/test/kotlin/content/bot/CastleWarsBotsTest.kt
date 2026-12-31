@@ -207,7 +207,7 @@ class CastleWarsBotsTest : WorldTest() {
         val gate = if (enemy == "saradomin") Tile(2426, 3095) else Tile(2374, 3113)
         player.tele(gate)
         opponent.tele(gate.addY(if (enemy == "saradomin") 3 else -3))
-        opponent.experience.set(Skill.Constitution, Level.experience(Skill.Constitution, 99))
+        opponent.experience.set(Skill.Constitution, Level.experience(Skill.Constitution, 990))
         opponent.levels.set(Skill.Constitution, 990)
         setRandom(object : FakeRandom() {
             override fun nextInt(from: Int, until: Int) = until - 1
@@ -226,7 +226,8 @@ class CastleWarsBotsTest : WorldTest() {
         assertTrue(frame.index >= 0)
         frame.state = BehaviourState.Running
         val before = opponent.levels.get(Skill.Constitution)
-        until(60, bots) { opponent.levels.get(Skill.Constitution) >= before || archer.equipped(EquipSlot.Ammo).amount >= ammo.amount }
+        until(40, bots) { archer.equipped(EquipSlot.Ammo).amount >= ammo.amount }
+        until(40, bots) { opponent.levels.get(Skill.Constitution) >= before }
         assertTrue(archer.equipped(EquipSlot.Ammo).amount < ammo.amount)
         assertTrue(opponent.levels.get(Skill.Constitution) < before)
     }
