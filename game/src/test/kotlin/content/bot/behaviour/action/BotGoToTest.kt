@@ -123,6 +123,19 @@ class BotGoToTest {
     }
 
     @Test
+    fun `Nearby route retry enters a boundary tile instead of stopping outside again`() {
+        Areas.set(mapOf("home" to AreaDefinition("home", Rectangle(1235, 1235, 1240, 1240))))
+        val world = FakeWorld(
+            find = { _, list, _ -> list.add(1) },
+            actions = { listOf(BotWalkTo(1235, 1235)) },
+        )
+        assertFalse(bot.tile in Areas["home"])
+        val state = BotGoTo("home", spread = true).update(bot, world, BehaviourFrame(FakeBehaviour()))
+        assertEquals(BehaviourState.Running, state)
+        assertEquals(listOf(BotWalkTo(1235, 1235, radius = 0)), bot.frame().behaviour.actions)
+    }
+
+    @Test
     fun `Routes starting far away walk to the start first`() {
         assertEquals(listOf(BotWalkTo(1250, 1234), BotCloseInterface), route(Tile(1250, 1234)))
     }

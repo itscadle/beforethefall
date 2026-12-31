@@ -94,6 +94,12 @@ data class BotGoTo(val target: String, val condition: Condition? = null, val spr
                     actions.addAll(world.actions(edge) ?: continue)
                 }
             }
+            // A short final walk may have jittered outside a boundary tile. If the bot is still
+            // outside the area and already within that walk's arrival radius, retry its exact tile.
+            val finalWalk = actions.singleOrNull() as? BotWalkTo
+            if (nav == null && finalWalk != null && finalWalk.radius > 0 && bot.tile.within(finalWalk.x, finalWalk.y, bot.tile.level, finalWalk.radius)) {
+                actions[0] = finalWalk.copy(radius = 0)
+            }
             if (actions.isNotEmpty()) {
                 bot.queue(BehaviourFrame(Resolver("go_to_$target", 0, TimeUnit.SECONDS.toTicks(60), actions = actions)))
             }
