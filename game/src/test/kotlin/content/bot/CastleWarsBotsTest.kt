@@ -1405,31 +1405,38 @@ class CastleWarsBotsTest : WorldTest() {
 
     @Test
     fun `A hunter goes after the enemy carrier and returns its flag so the stalemate ends`() {
-        val bots = startGame(listOf("castle_wars_saradomin_attacker", "castle_wars_saradomin_hunter", "castle_wars_zamorak_attacker", "castle_wars_zamorak_defender"))
-        val (ourCarrier, hunter, theirCarrier, defender) = bots
-        manager.remove(theirCarrier.bot)
-        manager.remove(defender.bot)
-        // Both teams are holding the other's flag, theirs waiting at their stand
-        assertTrue(CastleWarsFlag.takeFlag(theirCarrier, "saradomin"))
-        theirCarrier.tele(Tile(2371, 3132, 3))
-        defender.tele(Tile(2372, 3130, 1))
-        until(600, bots) { ourCarrier.tile in Areas["castle_wars_saradomin_start_room"] }
-        assertTrue(CastleWarsFlag.takeFlag(ourCarrier, "zamorak"))
-        assertEquals("taken", lanthus["castle_wars_saradomin_flag", "safe"])
-        assertEquals("taken", lanthus["castle_wars_zamorak_flag", "safe"])
+        val setting = "castleWars.returnFlagToCapture"
+        val previous = Settings[setting, false]
+        Settings.load(mapOf(setting to "true"))
+        try {
+            val bots = startGame(listOf("castle_wars_saradomin_attacker", "castle_wars_saradomin_hunter", "castle_wars_zamorak_attacker", "castle_wars_zamorak_defender"))
+            val (ourCarrier, hunter, theirCarrier, defender) = bots
+            manager.remove(theirCarrier.bot)
+            manager.remove(defender.bot)
+            // Both teams are holding the other's flag, theirs waiting at their stand
+            assertTrue(CastleWarsFlag.takeFlag(theirCarrier, "saradomin"))
+            theirCarrier.tele(Tile(2371, 3132, 3))
+            defender.tele(Tile(2372, 3130, 1))
+            until(600, bots) { ourCarrier.tile in Areas["castle_wars_saradomin_start_room"] }
+            assertTrue(CastleWarsFlag.takeFlag(ourCarrier, "zamorak"))
+            assertEquals("taken", lanthus["castle_wars_saradomin_flag", "safe"])
+            assertEquals("taken", lanthus["castle_wars_zamorak_flag", "safe"])
 
-        // The hunter fights its way to the carrier's flag room
-        until(1000, bots) { hunter.target != theirCarrier }
-        assertTrue(hunter.tile in Areas["castle_wars_zamorak_flag_room"])
+            // The hunter fights its way to the carrier's flag room
+            until(1000, bots) { hunter.target != theirCarrier }
+            assertTrue(hunter.tile in Areas["castle_wars_zamorak_flag_room"])
 
-        // Our carrier is waiting at its stand for their flag to come back
-        until(1000, bots) { ourCarrier.tile !in Areas["castle_wars_saradomin_flag_room"] }
-        assertEquals("zamorak_flag", ourCarrier.equipped(EquipSlot.Weapon).id)
+            // Our carrier is waiting at its stand for their flag to come back
+            until(1000, bots) { ourCarrier.tile !in Areas["castle_wars_saradomin_flag_room"] }
+            assertEquals("zamorak_flag", ourCarrier.equipped(EquipSlot.Weapon).id)
 
-        theirCarrier.directHit(10_000)
-        until(1000, bots) { lanthus["castle_wars_saradomin_score", 0] == 0 }
-        assertEquals("safe", lanthus["castle_wars_saradomin_flag", "safe"])
-        assertEquals("safe", lanthus["castle_wars_zamorak_flag", "safe"])
+            theirCarrier.directHit(10_000)
+            until(1000, bots) { lanthus["castle_wars_saradomin_score", 0] == 0 }
+            assertEquals("safe", lanthus["castle_wars_saradomin_flag", "safe"])
+            assertEquals("safe", lanthus["castle_wars_zamorak_flag", "safe"])
+        } finally {
+            Settings.load(mapOf(setting to previous.toString()))
+        }
     }
 
     /**
