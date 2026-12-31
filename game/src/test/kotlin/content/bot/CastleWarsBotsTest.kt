@@ -211,6 +211,7 @@ class CastleWarsBotsTest : WorldTest() {
         opponent.levels.set(Skill.Constitution, 990)
         setRandom(object : FakeRandom() {
             override fun nextInt(from: Int, until: Int) = until - 1
+            override fun nextDouble() = 0.01
         })
         return bots to opponent
     }
