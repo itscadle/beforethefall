@@ -49,7 +49,7 @@ edges = [
     { from = { x = 2591, y = 3087, level = 2 }, to = { x = 2591, y = 3083, level = 1 }, actions = [{ object = { option = "Climb-down", id = "stairstop", x = 2590, y = 3085, radius = 0, success = { tile = { x = 2591, y = 3083, level = 1 } } } }, { tile = { x = 2591, y = 3083, radius = 1 } }], cost = 5 },
     { from = { x = 2591, y = 3088 }, to = { x = 2585, y = 3087 } },
     { from = { x = 2585, y = 3087 }, to = { x = 2584, y = 3087 }, actions = [{ object = { option = "Open", id = "magic_guild_door_2_closed", x = 2584, y = 3087, radius = 0, success = { tile = { x = 2584, y = 3087, level = 0 } } } }, { tile = { x = 2584, y = 3087, radius = 1 } }], cost = 2 },
-    { from = { x = 2584, y = 3087 }, to = { x = 2585, y = 3087 }, actions = [{ object = { option = "Open", id = "magic_guild_door_2_closed", x = 2584, y = 3087, radius = 0, success = { tile = { x = 2585, y = 3087, level = 0 } } } }, { tile = { x = 2585, y = 3087, radius = 1 } }], cost = 2 },
+    { from = { x = 2584, y = 3087 }, to = { x = 2585, y = 3087 }, actions = [{ object = { option = "Open", id = "magic_guild_door_2_closed", x = 2584, y = 3087, radius = 0, success = { tile = { x = 2585, y = 3087, level = 0 } } } }, { tile = { x = 2585, y = 3087, radius = 1 } }], requires = [{ skill = { id = "magic", min = 66, current = true } }], cost = 2 },
     { from = { x = 2584, y = 3087 }, to = { x = 2590, y = 3095 } },
     { from = { x = 2590, y = 3095 }, to = { x = 2597, y = 3088 } },
     { from = { x = 2603, y = 3081 }, to = { x = 2603, y = 3082 }, actions = [{ object = { option = "Open", id = "door_16_closed", x = 2603, y = 3082, radius = 0, success = { object = { id = "door_7_opened", x = 2603, y = 3081 } } } }, { tile = { x = 2603, y = 3082, radius = 1 } }], cost = 2 },
