@@ -138,7 +138,6 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
         }
         // A wall can go up across the way somewhere, which would otherwise be waited on until it falls
         if (player.steps.blocked) {
-            player.steps.blocked = false
             player.mode = EmptyMode
             player.steps.clear()
         }

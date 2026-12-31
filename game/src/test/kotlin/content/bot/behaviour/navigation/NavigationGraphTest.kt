@@ -374,7 +374,9 @@ class NavigationGraphTest {
         val player = Player()
         player.tile = Tile(10, 10)
 
-        val starts = graph.startingPoints(player) { it != a }
+        val search = openGround()
+        fence(9, 0..127)
+        val starts = graph.startingPoints(player, search)
 
         Assertions.assertFalse(starts.contains(NavigationGraph.Node(1, 9)))
         assertTrue(starts.contains(NavigationGraph.Node(2, 10)))
