@@ -6,6 +6,7 @@ import world.gregs.voidps.cache.config.decoder.RenderAnimationDecoder
 import world.gregs.voidps.cache.definition.decoder.AnimationDecoderFull
 import world.gregs.voidps.cache.definition.decoder.ItemDecoderFull
 import world.gregs.voidps.engine.data.definition.ItemDefinitions
+import world.gregs.voidps.engine.entity.character.player.equip.AppearanceOverrides
 import world.gregs.voidps.engine.entity.character.player.equip.EquipType
 import world.gregs.voidps.engine.entity.item.type
 import world.gregs.voidps.tools.render.AnimationFrameSet
@@ -32,6 +33,7 @@ class PhotoBooth(
     private val chatFrame: Int = 0,
     private val chatYaw: Double = -25.0,
     private val chatPitch: Double = 8.0,
+    appearanceOverrides: AppearanceOverrides = AppearanceOverrides().apply { load() },
 ) {
 
     class Avatar(val full: BufferedImage?, val chat: BufferedImage?)
@@ -49,6 +51,7 @@ class PhotoBooth(
         }
         assembler = PlayerMeshAssembler(
             cache = cache,
+            appearanceOverrides = appearanceOverrides,
             equipIndexToItemId = equipIndexToItemId,
             items = ItemDecoderFull().load(cache),
             identityKits = IdentityKitDecoder().load(cache),

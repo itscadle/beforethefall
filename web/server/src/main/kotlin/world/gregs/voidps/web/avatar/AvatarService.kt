@@ -33,6 +33,8 @@ class AvatarService(
     private val forceCooldown: Long = 60_000,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
+    // Separate derived images by renderer revision so existing snapshots re-render without retaking a photo.
+    private val renderedDirectory = File(directory, "v2")
     private val snapshots = SnapshotRepository(storage)
     private val booth by lazy { PhotoBooth(cache) }
     private val renderLock = Mutex()
@@ -45,7 +47,7 @@ class AvatarService(
     suspend fun image(name: String, type: String): File? = withContext(Dispatchers.IO) {
         val account = accountName(name) ?: name
         val snapshot = snapshots.load(account) ?: return@withContext null
-        val file = PhotoBooth.file(directory, account, type)
+        val file = PhotoBooth.file(renderedDirectory, account, type)
         if (upToDate(file, snapshot)) {
             return@withContext file
         }
@@ -88,7 +90,7 @@ class AvatarService(
     private fun render(account: String, snapshot: PhotoSnapshot): AvatarRender? {
         val avatar = booth.render(snapshot, size) ?: return null
         for ((type, image) in listOf(PhotoBooth.FULL to avatar.full, PhotoBooth.CHAT to avatar.chat)) {
-            val file = PhotoBooth.file(directory, account, type)
+            val file = PhotoBooth.file(renderedDirectory, account, type)
             if (image != null) PhotoBooth.write(image, file) else file.delete()
         }
         return AvatarRender(

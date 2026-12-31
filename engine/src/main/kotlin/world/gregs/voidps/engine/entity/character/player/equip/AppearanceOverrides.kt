@@ -1,6 +1,7 @@
 package world.gregs.voidps.engine.entity.character.player.equip
 
 import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap
+import world.gregs.voidps.cache.config.data.StructDefinition
 import world.gregs.voidps.cache.definition.data.EnumDefinition
 import world.gregs.voidps.engine.data.definition.EnumDefinitions
 import world.gregs.voidps.engine.data.definition.StructDefinitions
@@ -21,16 +22,21 @@ class AppearanceOverrides {
     } + 0x100
 
     fun load() {
-        load(maleMid, EnumDefinitions.get("look_hair_male"), "body_look_flat_mid")
-        load(femaleMid, EnumDefinitions.get("look_hair_female"), "body_look_flat_mid")
-        load(maleLow, EnumDefinitions.get("look_hair_male"), "body_look_flat_low")
-        load(femaleLow, EnumDefinitions.get("look_hair_female"), "body_look_flat_low")
+        load(EnumDefinitions.get("look_hair_male"), EnumDefinitions.get("look_hair_female"), StructDefinitions::getOrNull)
     }
 
-    private fun load(map: MutableMap<Int, Int>, enum: EnumDefinition, key: String) {
+    /** Allows cache-backed tools to use the same native appearance rules without a game world. */
+    fun load(maleHair: EnumDefinition, femaleHair: EnumDefinition, structById: (Int) -> StructDefinition?) {
+        load(maleMid, maleHair, "body_look_flat_mid", structById)
+        load(femaleMid, femaleHair, "body_look_flat_mid", structById)
+        load(maleLow, maleHair, "body_look_flat_low", structById)
+        load(femaleLow, femaleHair, "body_look_flat_low", structById)
+    }
+
+    private fun load(map: MutableMap<Int, Int>, enum: EnumDefinition, key: String, structById: (Int) -> StructDefinition?) {
         for (value in enum.map?.values ?: return) {
             val structId = value as Int
-            val struct = StructDefinitions.getOrNull(structId) ?: continue
+            val struct = structById(structId) ?: continue
             val index: Int = struct.getOrNull("body_look_index") ?: continue
             val replacement: Int = struct.getOrNull(key) ?: continue
             map[index] = replacement

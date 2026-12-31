@@ -1,11 +1,14 @@
 package world.gregs.voidps.tools.avatar
 
 import world.gregs.voidps.cache.CacheDelegate
+import world.gregs.voidps.cache.config.decoder.StructDecoder
+import world.gregs.voidps.cache.definition.decoder.EnumDecoder
 import world.gregs.voidps.cache.definition.decoder.ItemDecoder
 import world.gregs.voidps.engine.data.Settings
 import world.gregs.voidps.engine.data.configFiles
 import world.gregs.voidps.engine.data.definition.ItemDefinitions
 import world.gregs.voidps.engine.data.file.FileStorage
+import world.gregs.voidps.engine.entity.character.player.equip.AppearanceOverrides
 import java.awt.image.BufferedImage
 import java.io.File
 
@@ -39,8 +42,13 @@ object PhotoBoothRenderer {
         // ItemDecoder (not Full) drives ItemDefinitions and assigns the same sequential equipIndex the
         // game uses, so the equipIndex->itemId map is guaranteed to match captured snapshots.
         ItemDefinitions.init(ItemDecoder().load(cache)).load(configFiles().list(Settings["definitions.items"]))
+        // The CLI has no running world, so load the same native 634 hair look enums and structs.
+        val enums = EnumDecoder().load(cache)
+        val structs = StructDecoder().load(cache)
+        val overrides = AppearanceOverrides().apply { load(enums[2338], enums[2341], structs::getOrNull) }
         val booth = PhotoBooth(
             cache,
+            appearanceOverrides = overrides,
             chatAnimation = args.value("--chat-anim")?.toIntOrNull() ?: PhotoBooth.DEFAULT_CHAT_ANIMATION,
             chatFrame = args.value("--chat-frame")?.toIntOrNull() ?: 0,
             chatYaw = args.value("--yaw")?.toDoubleOrNull() ?: -25.0,

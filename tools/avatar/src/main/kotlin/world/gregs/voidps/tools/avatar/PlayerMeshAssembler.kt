@@ -5,6 +5,7 @@ import world.gregs.voidps.cache.Index
 import world.gregs.voidps.cache.config.data.IdentityKitDefinition
 import world.gregs.voidps.cache.config.data.RenderAnimationDefinition
 import world.gregs.voidps.cache.definition.data.ItemDefinitionFull
+import world.gregs.voidps.engine.entity.character.player.equip.AppearanceOverrides
 import world.gregs.voidps.engine.entity.character.player.equip.EquipType
 import world.gregs.voidps.network.login.protocol.visual.update.player.BodyPart
 import world.gregs.voidps.network.login.protocol.visual.update.player.EquipSlot
@@ -17,7 +18,7 @@ import world.gregs.voidps.tools.render.Mesh
  *  - [head]: Class154.method1230 - per slot item dialogue head mesh (Class213.method1554) or identity kit
  *    head mesh (Class34.method343), merged without gaps, then body colours.
  *
- * Slot values are chosen by mirroring BodyParts.update() (minus the HairMid/HairLow overrides).
+ * Slot values are chosen by mirroring BodyParts.update().
  */
 class PlayerMeshAssembler(
     private val cache: Cache,
@@ -27,6 +28,7 @@ class PlayerMeshAssembler(
     private val renderAnimations: Array<RenderAnimationDefinition>,
     private val itemType: (Int) -> EquipType,
     private val renderEmote: (Int) -> Int,
+    private val appearanceOverrides: AppearanceOverrides,
 ) {
 
     fun body(snapshot: PhotoSnapshot): Mesh? {
@@ -77,6 +79,8 @@ class PlayerMeshAssembler(
         val female = !snapshot.male
         val meshes = arrayOfNulls<Mesh>(SLOTS)
         var count = 0
+        var hat: Mesh? = null
+        var hair: Mesh? = null
         for (part in BodyPart.entries) {
             val value = value(part, snapshot)
             val mesh = when {
@@ -84,9 +88,15 @@ class PlayerMeshAssembler(
                 value and KIT != 0 -> identityKits.getOrNull(value and KIT.inv())?.let { kitHeadMesh(it) }
                 else -> null
             }
+            if (part == BodyPart.Head) hat = mesh
+            if (part == BodyPart.Hair) hair = mesh
             if (mesh != null) meshes[count++] = mesh
         }
         if (count == 0) return null
+        // Only the six native Partyhats need the optional portrait fit. No cached models are modified.
+        if (hat != null && hair != null && itemId(EquipSlot.Hat, snapshot) in PARTYHATS) {
+            PortraitHatFit.fit(hat, hair)
+        }
         val mesh = Mesh(meshes, count)
         BodyColours.apply(mesh, snapshot.colours)
         return mesh
@@ -171,7 +181,7 @@ class PlayerMeshAssembler(
     }
 
     /**
-     * Mirrors BodyParts.update() (minus the HairMid/HairLow overrides) but returns an item id or'd with [ITEM]
+     * Mirrors BodyParts.update() but returns an item id or'd with [ITEM]
      * or an identity kit id or'd with [KIT] instead of the appearance packet value.
      */
     private fun value(part: BodyPart, snapshot: PhotoSnapshot): Int {
@@ -179,9 +189,19 @@ class PlayerMeshAssembler(
         val type = if (itemId != null) itemType(itemId) else EquipType.None
         return when {
             itemId != null && showItem(part, type) -> itemId or ITEM
-            showBodyPart(part, type, snapshot) -> snapshot.looks[part.index] or KIT
+            showBodyPart(part, type, snapshot) -> bodyKit(part, type, snapshot) or KIT
             showDefault(part, snapshot) -> defaultLook(snapshot.male, part.index) or KIT
             else -> 0
+        }
+    }
+
+    /** Use the same flattened hair kit as the native appearance packet, not the uncovered style. */
+    private fun bodyKit(part: BodyPart, type: EquipType, snapshot: PhotoSnapshot): Int {
+        val look = snapshot.looks[part.index]
+        return when {
+            part == BodyPart.Hair && type == EquipType.HairMid -> appearanceOverrides.hairMid(look, snapshot.male) - 0x100
+            part == BodyPart.Hair && type == EquipType.HairLow -> appearanceOverrides.hairLow(look, snapshot.male) - 0x100
+            else -> look
         }
     }
 
@@ -216,6 +236,7 @@ class PlayerMeshAssembler(
     private fun defaultLook(male: Boolean, index: Int): Int = (if (male) DEFAULT_LOOK_MALE else DEFAULT_LOOK_FEMALE).getOrElse(index) { 0 }
 
     companion object {
+        private val PARTYHATS = setOf(1038, 1040, 1042, 1044, 1046, 1048)
         private const val SLOTS = 12
         private const val ITEM = 0x40000000
         private const val KIT = 0x20000000
