@@ -25,6 +25,8 @@ class BotSpawnsTest {
     @TempDir
     lateinit var dir: File
 
+    private val restore = mutableListOf<() -> Unit>()
+
     private val activities = setOf("fight", "mine", "cook")
 
     private val header = """
@@ -70,26 +72,40 @@ class BotSpawnsTest {
     fun setup() {
         val areas = listOf("lumbridge", "varrock").associateWith { AreaDefinition(it, Rectangle(0, 0, 10, 10)) }
         Areas.set(areas)
-        AnimationDefinitions.set(emptyArray(), emptyMap())
-        GraphicDefinitions.set(emptyArray(), emptyMap())
-        ItemDefinitions.set(emptyArray(), emptyMap())
-        NPCDefinitions.set(emptyArray(), emptyMap())
-        ObjectDefinitions.set(emptyArray(), emptyMap())
-        VariableDefinitions.set(emptyMap())
+        if (!AnimationDefinitions.loaded) {
+            AnimationDefinitions.set(emptyArray(), emptyMap())
+            restore.add(AnimationDefinitions::clear)
+        }
+        if (!GraphicDefinitions.loaded) {
+            GraphicDefinitions.set(emptyArray(), emptyMap())
+            restore.add(GraphicDefinitions::clear)
+        }
+        if (!ItemDefinitions.loaded) {
+            ItemDefinitions.set(emptyArray(), emptyMap())
+            restore.add(ItemDefinitions::clear)
+        }
+        if (!NPCDefinitions.loaded) {
+            NPCDefinitions.set(emptyArray(), emptyMap())
+            restore.add(NPCDefinitions::clear)
+        }
+        if (!ObjectDefinitions.loaded) {
+            ObjectDefinitions.set(emptyArray(), emptyMap())
+            restore.add(ObjectDefinitions::clear)
+        }
+        if (!VariableDefinitions.loaded) {
+            VariableDefinitions.set(emptyMap())
+            restore.add(VariableDefinitions::clear)
+        }
     }
 
     @AfterEach
     fun teardown() {
+        restore.forEach { it() }
+        restore.clear()
         BotSpawns.clear()
         Tables.clear()
         Rows.clear()
         Areas.clear()
-        AnimationDefinitions.clear()
-        GraphicDefinitions.clear()
-        ItemDefinitions.clear()
-        NPCDefinitions.clear()
-        ObjectDefinitions.clear()
-        VariableDefinitions.clear()
     }
 
     private fun load(body: String, exists: (String) -> Boolean = { it in activities }): BotSpawns {
