@@ -4,8 +4,8 @@ import content.entity.combat.attackers
 import content.entity.combat.damageDealers
 import content.entity.effect.clearTransform
 import content.entity.effect.transform
+import content.entity.player.bank.bank
 import content.entity.player.dialogue.type.choice
-import content.minigame.castle_wars.CastleWars.Companion.START_ROOM_MINUTES
 import content.minigame.castle_wars.CastleWarsFlag.Companion.clearFlagHint
 import content.minigame.castle_wars.CastleWarsFlag.Companion.showFlagHint
 import content.quest.openTabs
@@ -31,6 +31,7 @@ import world.gregs.voidps.engine.entity.character.player.equip.equipped
 import world.gregs.voidps.engine.entity.item.Item
 import world.gregs.voidps.engine.entity.item.floor.FloorItems
 import world.gregs.voidps.engine.entity.obj.GameObjects
+import world.gregs.voidps.engine.inv.beastOfBurden
 import world.gregs.voidps.engine.inv.discharge
 import world.gregs.voidps.engine.inv.equipment
 import world.gregs.voidps.engine.inv.inventory
@@ -128,7 +129,7 @@ class CastleWars : Script {
                 return@timerTick TimeUnit.MINUTES.toTicks(1)
             }
             message("You took too long to leave the respawn room.") // TODO proper message
-            exit(team)
+            quit(team)
             Timer.CANCEL
         }
 
@@ -456,7 +457,7 @@ class CastleWars : Script {
             client?.sendPlayerPriority(false)
             close("castle_wars_status_overlay")
             close("castle_wars_status_overlay_$team")
-            removeGear()
+            removeGear(cleanStorage = true)
             when {
                 !gameActive() -> cancelCountDown()
                 playingList("saradomin").isEmpty() && playingList("zamorak").isEmpty() -> endGame()
@@ -485,20 +486,41 @@ class CastleWars : Script {
             }
         }
 
-        private fun Player.removeGear() {
+        private fun Player.removeGear(cleanStorage: Boolean = false) {
             for (team in listOf("saradomin", "zamorak")) {
                 equipment.remove(EquipSlot.Hat.index, "${team}_team_hood")
                 equipment.remove(EquipSlot.Cape.index, "${team}_cloak_castle_wars")
                 equipment.remove(EquipSlot.Weapon.index, "${team}_flag")
             }
-            equipment.remove(EquipSlot.Weapon.index, "bronze_pickaxe")
             for (item in items) {
                 inventory.removeToLimit(item, 28)
+                if (cleanStorage) {
+                    bank.removeToLimit(item, Int.MAX_VALUE)
+                    beastOfBurden.removeToLimit(item, Int.MAX_VALUE)
+                }
             }
             removeDisguise()
         }
 
+        internal fun resetDoorHealth(team: String) {
+            lanthus()["castle_wars_${team}_door_lp"] = 1000
+            updateStatus("castle_wars_${team}_door_health_percent", 100)
+        }
+
+        internal fun damageDoor(team: String, damage: Int): Int {
+            val key = "castle_wars_${team}_door_lp"
+            val percentKey = "castle_wars_${team}_door_health_percent"
+            val current = lanthus()[key, (status(percentKey) as Int) * 10]
+            val remaining = (current - damage.coerceAtLeast(0)).coerceAtLeast(0)
+            lanthus()[key] = remaining
+            // Round up until the door actually breaks, preserving sub-percent damage.
+            updateStatus(percentKey, (remaining + 9) / 10)
+            return remaining
+        }
+
         private fun resetStatus() {
+            resetDoorHealth("saradomin")
+            resetDoorHealth("zamorak")
             for ((key, value) in statusDefaults) {
                 updateStatus(key, value)
             }
@@ -547,10 +569,6 @@ class CastleWars : Script {
             "toolkit_castle_wars",
             "barricade_castle_wars",
             "flare",
-            "bucket",
-            "tinderbox",
-            "bronze_pickaxe",
-            "bucket_of_water",
             "saradomin_flag",
             "zamorak_flag",
         )
@@ -664,10 +682,14 @@ class CastleWars : Script {
          * Players have to leave the room they spawn in within [START_ROOM_MINUTES] minutes or they're removed from the game
          */
         private fun Player.enterStartRoom() {
-            if (!contains("castle_wars_playing") || softTimers.contains("castle_wars_start_room")) {
+            if (!contains("castle_wars_playing")) {
                 return
             }
-            softTimers.start("castle_wars_start_room")
+            if (!softTimers.contains("castle_wars_start_room")) {
+                softTimers.start("castle_wars_start_room")
+            } else {
+                showStartRoomWarning(if (contains("castle_wars_start_room_warned")) START_ROOM_FINAL_WARNING else START_ROOM_WARNING)
+            }
         }
 
         private fun Player.showStartRoomWarning(text: String) {

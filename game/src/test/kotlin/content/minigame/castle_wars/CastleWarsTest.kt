@@ -8,6 +8,9 @@ import content.entity.combat.Target
 import content.entity.combat.hit.damage
 import content.entity.combat.target
 import content.entity.effect.transform
+import content.entity.player.bank.bank
+import content.entity.player.combat.special.MAX_SPECIAL_ATTACK
+import content.entity.player.combat.special.specialAttackEnergy
 import content.skill.prayer.PrayerConfigs
 import content.skill.summoning.commandFamiliarAttack
 import content.skill.summoning.follower
@@ -56,10 +59,12 @@ import world.gregs.voidps.engine.entity.obj.ObjectLayer
 import world.gregs.voidps.engine.entity.obj.ObjectShape
 import world.gregs.voidps.engine.entity.obj.replace
 import world.gregs.voidps.engine.inv.add
+import world.gregs.voidps.engine.inv.beastOfBurden
 import world.gregs.voidps.engine.inv.clear
 import world.gregs.voidps.engine.inv.equipment
 import world.gregs.voidps.engine.inv.inventory
 import world.gregs.voidps.engine.map.collision.Collisions
+import world.gregs.voidps.engine.map.collision.check
 import world.gregs.voidps.engine.timer.toTicks
 import world.gregs.voidps.network.client.Client
 import world.gregs.voidps.network.client.instruction.Walk
@@ -353,8 +358,72 @@ internal class CastleWarsTest : WorldTest() {
 
         assertTrue(player.tile in Areas["castle_wars_zamorak_start_room_teleport"])
         assertEquals(100, player.inventory.count("coins"))
+        assertTrue(player.softTimers.contains("castle_wars_start_room"))
         assertTeam(player, "zamorak")
         assertTrue(player in list("zamorak_playing"))
+    }
+
+    @Test
+    fun `Players can attack from their own barricade without removing collision`() {
+        val players = startGame()
+        val player = players.getValue("saradomin").first()
+        val enemy = players.getValue("zamorak").first()
+        val tile = Tile(2400, 3100)
+        player.tele(tile)
+        enemy.tele(tile.add(1, 0))
+        player.inventory.add("barricade_castle_wars")
+        player.equipment.set(EquipSlot.Weapon.index, "rune_scimitar")
+        player.levels.set(Skill.Attack, 99)
+        player.levels.set(Skill.Strength, 99)
+        tick()
+        player.itemOption("Set-up", "barricade_castle_wars")
+        tick()
+        player.playerOption(enemy, "Attack")
+        tickIf(limit = 20) { !player.hasClock("action_delay") }
+
+        assertTrue(player.hasClock("action_delay"))
+        assertEquals(tile, player.tile)
+        assertTrue(Collisions.check(tile, CollisionFlag.OBJECT))
+    }
+
+    @Test
+    fun `Safe Castle Wars death preserves the familiar and restores special attack`() {
+        val player = startGame().getValue("saradomin").first()
+        player.tele(Tile(2400, 3100))
+        player.levels.set(Skill.Summoning, 99)
+        player.summonFamiliar(NPCDefinitions.get("abyssal_parasite_familiar"), restart = false)
+        tick(3)
+        val familiar = player.follower
+        assertNotNull(familiar)
+        player.specialAttackEnergy = 0
+
+        player.levels.drain(Skill.Constitution, 1000)
+        tick(10)
+
+        assertSame(familiar, player.follower)
+        assertTrue(player.timers.contains("familiar_timer"))
+        assertEquals(MAX_SPECIAL_ATTACK, player.specialAttackEnergy)
+        assertTrue(player.softTimers.contains("castle_wars_start_room"))
+    }
+
+    @Test
+    fun `Leaving a match keeps ordinary tools and banked items`() {
+        val player = startGame().getValue("saradomin").first()
+        player.inventory.add("bronze_pickaxe")
+        assertTrue(player.bank.add("tinderbox"))
+        assertTrue(player.beastOfBurden.add("bucket"))
+        assertTrue(player.bank.add("barricade_castle_wars"))
+        player.inventory.add("barricade_castle_wars")
+        player.beastOfBurden.add("barricade_castle_wars")
+        playFullGame()
+        tick(2)
+
+        assertTrue(player.inventory.contains("bronze_pickaxe"))
+        assertTrue(player.bank.contains("tinderbox"))
+        assertTrue(player.beastOfBurden.contains("bucket"))
+        assertFalse(player.inventory.contains("barricade_castle_wars"))
+        assertFalse(player.bank.contains("barricade_castle_wars"))
+        assertFalse(player.beastOfBurden.contains("barricade_castle_wars"))
     }
 
     @Test
@@ -900,6 +969,11 @@ internal class CastleWarsTest : WorldTest() {
         tick(5)
 
         assertEquals(0, player.inventory.count("climbing_rope"))
+        assertTrue(GameObjects.contains(battlements))
+        player.inventory.add("climbing_rope")
+        player.itemOnObject(battlements, 0)
+        tick(5)
+        assertEquals(1, player.inventory.count("climbing_rope"))
         val rope = GameObjects.findLayerOrNull(Tile(2413, 3080), ObjectLayer.WALL_DECORATION, "castle_wars_battlements_rope")
         assertNotNull(rope)
 
@@ -1261,6 +1335,9 @@ internal class CastleWarsTest : WorldTest() {
 
             player.tele(inside.copy(x = doors.last().x))
             tick()
+            assertEquals("${team}_flag", player.equipped(EquipSlot.Weapon).id, team)
+            player.tele(inside.add(0, if (team == "saradomin") -1 else 1))
+            tick()
             assertTrue(player.equipped(EquipSlot.Weapon).isEmpty(), team)
             endGame()
         }
@@ -1278,6 +1355,9 @@ internal class CastleWarsTest : WorldTest() {
         assertEquals("saradomin_flag", player.equipped(EquipSlot.Weapon).id)
 
         player.tele(Tile(2426, 3087))
+        tick()
+        assertEquals("saradomin_flag", player.equipped(EquipSlot.Weapon).id)
+        player.tele(Tile(2426, 3086))
         tick()
 
         assertTrue(player.equipped(EquipSlot.Weapon).isEmpty())
@@ -1805,66 +1885,55 @@ internal class CastleWarsTest : WorldTest() {
     }
 
     @Test
-    fun `Attacking the enemy door takes five percent off every three ticks`() {
-        val player = startGame().getValue("saradomin").first()
-        player.tele(Tile(2372, 3118))
-        val door = GameObjects.find(Tile(2372, 3119), "castle_wars_zamorak_main_door_r_closed")
-        tick()
-
-        player.objectOption(door, "Attack")
-        var ticks = 0
-        while (doorHealth() == 100 && ticks++ < 10) {
-            tick()
-        }
-        assertEquals(95, doorHealth())
-        tick(2)
-        assertEquals(95, doorHealth())
-        tick()
-        assertEquals(90, doorHealth())
-        assertTrue(GameObjects.contains(door))
+    fun `Door life points accumulate sub-percent damage and reset`() {
+        startGame()
+        assertEquals(999, CastleWars.damageDoor("zamorak", 1))
+        assertEquals(100, doorHealth())
+        assertEquals(990, CastleWars.damageDoor("zamorak", 9))
+        assertEquals(99, doorHealth())
+        assertEquals(1, CastleWars.damageDoor("zamorak", 989))
+        assertEquals(1, doorHealth())
+        assertEquals(0, CastleWars.damageDoor("zamorak", 1))
+        assertEquals(0, doorHealth())
+        CastleWars.resetDoorHealth("zamorak")
+        assertEquals(100, doorHealth())
     }
 
     @Test
-    fun `The enemy door breaks on the twentieth attack`() {
+    fun `Enemy door uses actual damage and breaks only at zero life points`() {
         val player = startGame().getValue("saradomin").first()
+        player.levels.set(Skill.Strength, 99)
+        player.equipment.set(EquipSlot.Weapon.index, "rune_scimitar")
         player.tele(Tile(2372, 3118))
         val door = GameObjects.find(Tile(2372, 3119), "castle_wars_zamorak_main_door_r_closed")
         tick()
 
+        CastleWars.damageDoor("zamorak", 999)
+        assertTrue(GameObjects.contains(door))
+        assertEquals(1, doorHealth())
         player.objectOption(door, "Attack")
-        var ticks = 0
-        while (doorHealth() > 5 && ticks++ < 100) {
-            tick()
-        }
-        assertEquals(5, doorHealth())
-        assertTrue(GameObjects.contains(door))
-        tick(2)
-        assertTrue(GameObjects.contains(door))
-        tick()
-
+        tickIf(limit = 40) { GameObjects.contains(door) }
         assertEquals(0, doorHealth())
         assertFalse(GameObjects.contains(door))
         assertNotNull(GameObjects.findOrNull(Tile(2372, 3118), "castle_wars_zamorak_broken_door_r"))
     }
 
     @Test
-    fun `Clicking attack repeatedly doesn't attack faster`() {
+    fun `Enemy door attacks wait three ticks even when clicked repeatedly`() {
         val player = startGame().getValue("saradomin").first()
+        player.levels.set(Skill.Strength, 99)
+        player.equipment.set(EquipSlot.Weapon.index, "rune_scimitar")
         player.tele(Tile(2372, 3118))
         val door = GameObjects.find(Tile(2372, 3119), "castle_wars_zamorak_main_door_r_closed")
         tick()
-
         player.objectOption(door, "Attack")
-        var ticks = 0
-        while (doorHealth() == 100 && ticks++ < 10) {
-            tick()
-        }
-        repeat(6) {
+        tickIf(limit = 40) { doorHealth() == 100 }
+        val after = doorHealth()
+        repeat(2) {
             player.objectOption(door, "Attack")
             tick()
         }
-
-        assertEquals(85, doorHealth())
+        assertEquals(after, doorHealth())
     }
 
     @Test
@@ -1875,6 +1944,9 @@ internal class CastleWarsTest : WorldTest() {
         attacker.tele(Tile(2372, 3118))
         val door = GameObjects.find(Tile(2372, 3119), "castle_wars_zamorak_main_door_r_closed")
         tick()
+        attacker.levels.set(Skill.Strength, 99)
+        attacker.equipment.set(EquipSlot.Weapon.index, "rune_scimitar")
+        CastleWars.damageDoor("zamorak", 999)
         attacker.objectOption(door, "Attack")
         var ticks = 0
         while (GameObjects.contains(door) && ticks++ < 100) {
@@ -1918,8 +1990,9 @@ internal class CastleWarsTest : WorldTest() {
         assertTrue(player.contains("castle_wars_team"))
         tick(10)
 
-        assertFalse(player.contains("castle_wars_team"))
+        assertNull(CastleWars.playingTeam(player))
         assertFalse(player.softTimers.contains("castle_wars_start_room"))
+        assertTrue(player.tile in Areas["castle_wars_saradomin_waiting_room"] || player.tile == CastleWars.lobbyTile("saradomin"))
     }
 
     @Test
@@ -2091,10 +2164,10 @@ internal class CastleWarsTest : WorldTest() {
     }
 
     private fun dieWithFlag(player: Player, flag: String, tile: Tile) {
-        player.equipment.set(EquipSlot.Weapon.index, "${flag}_flag")
-        takeFlagCarrier(flag, player)
         player.tele(tile)
         tick()
+        player.equipment.set(EquipSlot.Weapon.index, "${flag}_flag")
+        takeFlagCarrier(flag, player)
         player.levels.drain(Skill.Constitution, 1000)
         tick(10)
     }
@@ -2138,6 +2211,7 @@ internal class CastleWarsTest : WorldTest() {
             zamorak.add(join("zamorak"))
         }
         tick(501)
+        guaranteeDoorDamage(saradomin + zamorak)
         return mapOf("saradomin" to saradomin, "zamorak" to zamorak)
     }
 

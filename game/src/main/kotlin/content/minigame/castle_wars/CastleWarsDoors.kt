@@ -1,8 +1,10 @@
 package content.minigame.castle_wars
 
+import content.entity.combat.hit.Damage
 import content.entity.obj.door.DoubleDoor
 import content.entity.obj.door.closeDoor
 import content.entity.obj.door.openDoor
+import content.skill.melee.weapon.combatStyle
 import world.gregs.voidps.engine.Script
 import world.gregs.voidps.engine.client.message
 import world.gregs.voidps.engine.client.variable.hasClock
@@ -13,10 +15,13 @@ import world.gregs.voidps.engine.entity.character.player.Player
 import world.gregs.voidps.engine.entity.character.player.equip.equipped
 import world.gregs.voidps.engine.entity.character.player.skill.Skill
 import world.gregs.voidps.engine.entity.character.player.skill.level.Level
+import world.gregs.voidps.engine.entity.item.Item
 import world.gregs.voidps.engine.entity.obj.GameObject
 import world.gregs.voidps.engine.entity.obj.GameObjects
 import world.gregs.voidps.engine.inv.inventory
 import world.gregs.voidps.network.login.protocol.visual.update.player.EquipSlot
+import world.gregs.voidps.type.random
+import kotlin.math.roundToInt
 
 class CastleWarsDoors : Script {
     init {
@@ -139,7 +144,7 @@ class CastleWarsDoors : Script {
             // TODO anim
             val double = DoubleDoor.get(this, target, target.def, 1) ?: return
             DoubleDoor.close(this, target, target.def, double, -1) { "${it.stringId.replace("_broken", "_main")}_closed" }
-            CastleWars.updateStatus("castle_wars_${team}_door_health_percent", 100)
+            CastleWars.resetDoorHealth(team)
         } else {
             message("You don't want to repair your opponents door.")
         }
@@ -147,7 +152,6 @@ class CastleWarsDoors : Script {
 
     private suspend fun Player.attack(obj: GameObject) {
         val team = if (obj.id.startsWith("castle_wars_saradomin")) "saradomin" else "zamorak"
-        val key = "castle_wars_${team}_door_health_percent"
         while (true) {
             if (!GameObjects.contains(obj)) {
                 return
@@ -159,9 +163,8 @@ class CastleWarsDoors : Script {
             }
             anim("castle_wars_attack_door")
             start(ATTACK_CLOCK, ATTACK_DELAY)
-            val health = ((CastleWars.status(key) as Int) - DOOR_DAMAGE_PERCENT).coerceAtLeast(0)
-            CastleWars.updateStatus(key, health)
-            if (health == 0) {
+            val damage = calculateDoorDamage()
+            if (CastleWars.damageDoor(team, damage) == 0) {
                 val double = DoubleDoor.get(this, obj, obj.def, 0) ?: return
                 val def = ObjectDefinitions.get(obj.id.replace("_main", "_broken").removeSuffix("_closed"))
                 DoubleDoor.open(this, obj, def, double, -1, convert = {
@@ -173,10 +176,23 @@ class CastleWarsDoors : Script {
         }
     }
 
+    private fun Player.calculateDoorDamage(): Int = random.nextInt(maximumDoorDamage(this) + 1)
+
     companion object {
+        internal fun maximumDoorDamage(player: Player): Int {
+            val weapon = player.equipped(EquipSlot.Weapon)
+            val style = player.combatStyle.ifEmpty { "crush" }
+            val baseMax = Damage.maximum(player, player, style, if (weapon.isEmpty()) Item.EMPTY else weapon)
+            val modifier = when (style) {
+                "crush" -> 1.20
+                "slash" -> 0.85
+                "stab" -> 0.60
+                else -> 1.0
+            }
+            return (baseMax * modifier).roundToInt().coerceAtLeast(1)
+        }
         private const val ATTACK_CLOCK = "castle_wars_door_attack"
         private const val ATTACK_DELAY = 3
-        private const val DOOR_DAMAGE_PERCENT = 5
 
         // Made up rates, roughly 1 in 10 at level 1 and 9 in 10 at level 99
         private val PICK_LOCK_CHANCE = 25..230

@@ -6,7 +6,6 @@ import world.gregs.voidps.engine.entity.character.move.tele
 import world.gregs.voidps.engine.entity.obj.GameObject
 import world.gregs.voidps.engine.entity.obj.GameObjects
 import world.gregs.voidps.engine.entity.obj.ObjectShape
-import world.gregs.voidps.engine.entity.obj.replace
 import world.gregs.voidps.engine.inv.inventory
 import world.gregs.voidps.engine.inv.remove
 import world.gregs.voidps.type.Direction
@@ -23,13 +22,16 @@ class CastleWarsBattlements : Script {
                 message("You can't use that here.")
                 return@itemOnObjectOperate
             }
+            val decoration = GameObjects.getShape(target.tile, ObjectShape.WALL_DECOR_STRAIGHT_NO_OFFSET)
+            if (decoration != null) {
+                message(if (decoration.id == "castle_wars_battlements_rope") "There is already a rope tied here." else "You can't tie a rope here.")
+                return@itemOnObjectOperate
+            }
             if (!inventory.remove("climbing_rope")) {
                 return@itemOnObjectOperate
             }
-            val team = target.id.removePrefix("castle_wars_battlements_").removeSuffix("_climbable")
             val tile = target.tile
             val rotation = target.rotation
-            target.replace("castle_wars_battlements_${team}_climbable_with_rope")
             GameObjects.add("castle_wars_battlements_rope", tile, ObjectShape.WALL_DECOR_STRAIGHT_NO_OFFSET, rotation)
             message("You tie the rope to the battlements.")
         }

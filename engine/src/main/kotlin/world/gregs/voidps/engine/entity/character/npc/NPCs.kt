@@ -89,6 +89,19 @@ object NPCs :
         return npc
     }
 
+    /** Registers just this NPC; never processes unrelated queued spawns or removals. */
+    fun addNow(id: String, tile: Tile, direction: Direction = Direction.SOUTH): NPC {
+        val def = NPCDefinitions.getOrNull(id) ?: return NPC(id, tile, NPCDefinition.EMPTY)
+        val index = index() ?: return NPC(id, tile, NPCDefinition.EMPTY)
+        val npc = NPC(id, tile, def, index)
+        npc.face(direction)
+        if (spawn(npc)) {
+            size++
+        } else {
+            npc.index = -1
+        }
+        return npc
+    }
     fun ensureSpawn(id: String, tile: Tile): NPC = findBySpawnOrNull(tile, id) ?: add(id, tile)
 
     /**

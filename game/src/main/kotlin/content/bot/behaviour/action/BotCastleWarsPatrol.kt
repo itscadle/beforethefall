@@ -86,6 +86,7 @@ data class BotCastleWarsPatrol(val enemy: String, val condition: Condition) : Bo
         val item = player.inventory[slot]
         for (tile in Spiral.spiral(player.tile, 15)) {
             val wall = GameObjects.findLayerOrNull(tile, ObjectLayer.WALL, "castle_wars_battlements_${enemy}_climbable") ?: continue
+            if (GameObjects.findLayerOrNull(tile, ObjectLayer.WALL_DECORATION, ROPE) != null) continue
             if (world.execute(player, InteractInterfaceObject(wall.intId, wall.x, wall.y, 149, 0, item.def.id, slot))) {
                 player[TYING_ROPE] = tile.id
                 return true
@@ -97,7 +98,7 @@ data class BotCastleWarsPatrol(val enemy: String, val condition: Condition) : Bo
     private fun climbAt(bot: Bot, world: BotWorld, tile: Tile): Boolean {
         val player = bot.player
         val rope = GameObjects.findLayerOrNull(tile, ObjectLayer.WALL_DECORATION, ROPE) ?: return false
-        if (GameObjects.findLayerOrNull(tile, ObjectLayer.WALL, "castle_wars_battlements_${enemy}_climbable_with_rope") == null) return false
+        if (GameObjects.findLayerOrNull(tile, ObjectLayer.WALL, "castle_wars_battlements_${enemy}_climbable") == null) return false
         // Let the native object interaction find a walkable approach to the actual rope.
         val option = rope.def(player).options?.indexOf("Climb") ?: -1
         return option != -1 && world.execute(player, InteractObject(rope.intId, rope.x, rope.y, option + 1))

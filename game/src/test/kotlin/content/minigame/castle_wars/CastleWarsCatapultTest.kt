@@ -2,7 +2,9 @@ package content.minigame.castle_wars
 
 import WorldTest
 import containsMessage
+import content.entity.combat.damageDealers
 import content.entity.combat.hit.hit
+import content.entity.combat.target
 import interfaceOption
 import itemOnObject
 import itemOption
@@ -82,6 +84,7 @@ internal class CastleWarsCatapultTest : WorldTest() {
         enemy.tele(square.add(2, 2))
         tick()
         val health = enemy.levels.get(Skill.Constitution)
+        enemy["auto_retaliate"] = true
 
         operator.aim(4, 5)
         operator.fire()
@@ -92,6 +95,8 @@ internal class CastleWarsCatapultTest : WorldTest() {
 
         val damage = enemy.levels.getMax(Skill.Constitution) * 125 / 1000
         assertEquals(health - damage, enemy.levels.get(Skill.Constitution))
+        assertEquals(damage, enemy.damageDealers[operator])
+        assertTrue(enemy.target == null)
         assertTrue(operator.containsMessage("The catapult fires and..."))
         assertTrue(operator.containsMessage("for $damage damage!"))
     }

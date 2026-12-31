@@ -14,6 +14,7 @@ import world.gregs.voidps.engine.client.markHint
 import world.gregs.voidps.engine.client.message
 import world.gregs.voidps.engine.data.Settings
 import world.gregs.voidps.engine.data.definition.Areas
+import world.gregs.voidps.engine.entity.character.npc.NPCs
 import world.gregs.voidps.engine.entity.character.player.Player
 import world.gregs.voidps.engine.entity.character.player.Teleport
 import world.gregs.voidps.engine.entity.character.player.equip.equipped
@@ -70,11 +71,29 @@ class CastleWarsFlag : Script {
         }
 
         entered("castle_wars_saradomin_castle") {
-            returnOwnFlag("saradomin")
+            if (tile !in UNSAFE_DOOR_TILES) {
+                returnOwnFlag("saradomin")
+            }
         }
 
         entered("castle_wars_zamorak_castle") {
-            returnOwnFlag("zamorak")
+            if (tile !in UNSAFE_DOOR_TILES) {
+                returnOwnFlag("zamorak")
+            }
+        }
+
+        moved { from ->
+            val team = playingTeam(this) ?: return@moved
+            if (tile in UNSAFE_DOOR_TILES) {
+                return@moved
+            }
+            if (from in UNSAFE_DOOR_TILES && tile in Areas["castle_wars_${team}_castle"]) {
+                returnOwnFlag(team)
+                return@moved
+            }
+            if (tile in CATAPULT_TILES.getValue(team) && from !in CATAPULT_TILES.getValue(team)) {
+                returnOwnFlag(team)
+            }
         }
 
         levelChanged(Skill.Constitution) { _, from, to ->
@@ -237,7 +256,7 @@ class CastleWarsFlag : Script {
         if (droppedFlag(owner) != flag) {
             return
         }
-        if (team == owner && (player.tile in Areas["castle_wars_${team}_castle"] || flag.tile in CATAPULT_TILES.getValue(team))) {
+        if (team == owner && ((player.tile in Areas["castle_wars_${team}_castle"] && player.tile !in UNSAFE_DOOR_TILES) || flag.tile in CATAPULT_TILES.getValue(team))) {
             returnFlag(owner)
             player.message("You return your team's flag to its stand.") // TODO proper message
             return
@@ -353,8 +372,13 @@ class CastleWarsFlag : Script {
 
         internal fun removeDroppedFlag(team: String) {
             val flag: GameObject = lanthus().remove("castle_wars_${team}_dropped_flag") ?: return
+            val tile = flag.tile
             GameObjects.remove(flag, collision = false)
             Collisions.remove(flag.x, flag.y, flag.level, FLAG_COLLISION)
+            val barricade = NPCs.at(tile).firstOrNull { it.id.startsWith("castle_wars_barricade_") }
+            if (barricade != null) {
+                Collisions.add(tile.x, tile.y, tile.level, barricade.collisionFlag)
+            }
         }
 
         /**
@@ -464,6 +488,12 @@ class CastleWarsFlag : Script {
          */
         private fun dropTile(tile: Tile): Tile = Spiral.spiral(tile, 2).asSequence().firstOrNull { GameObjects.getLayer(it, ObjectLayer.GROUND) == null } ?: tile
 
+        internal fun restoreDroppedFlagCollision(tile: Tile) {
+            if (GameObjects.at(tile).any { it.id == "castle_wars_saradomin_banner" || it.id == "castle_wars_zamorak_banner" }) {
+                Collisions.add(tile.x, tile.y, tile.level, FLAG_COLLISION)
+            }
+        }
+
         private const val FLAG_COLLISION = CollisionFlag.OBJECT or CollisionFlag.OBJECT_ROUTE_BLOCKER
         private val STONES = listOf("castle_wars_stones_south_west", "castle_wars_stones_north_east")
 
@@ -476,9 +506,22 @@ class CastleWarsFlag : Script {
         )
 
         // The tiles beside each team's catapult
+        private val UNSAFE_DOOR_TILES = setOf(Tile(2372, 3120), Tile(2373, 3120), Tile(2426, 3087), Tile(2427, 3087))
         private val CATAPULT_TILES = mapOf(
-            "saradomin" to setOf(Tile(2414, 3091), Tile(2415, 3091), Tile(2412, 3089), Tile(2412, 3088)),
-            "zamorak" to setOf(Tile(2387, 3118), Tile(2387, 3119), Tile(2385, 3116), Tile(2384, 3116)),
+            "saradomin" to setOf(
+                Tile(2424, 3089), Tile(2423, 3089), Tile(2422, 3089), Tile(2421, 3089),
+                Tile(2420, 3089), Tile(2419, 3089), Tile(2418, 3089), Tile(2417, 3089),
+                Tile(2417, 3090), Tile(2416, 3090), Tile(2416, 3091), Tile(2415, 3091),
+                Tile(2414, 3091), Tile(2412, 3089), Tile(2412, 3088), Tile(2412, 3087),
+                Tile(2413, 3087), Tile(2413, 3086),
+            ),
+            "zamorak" to setOf(
+                Tile(2375, 3118), Tile(2376, 3118), Tile(2377, 3118), Tile(2378, 3118),
+                Tile(2379, 3118), Tile(2380, 3118), Tile(2381, 3118), Tile(2382, 3118),
+                Tile(2382, 3117), Tile(2383, 3117), Tile(2383, 3116), Tile(2384, 3116),
+                Tile(2385, 3116), Tile(2387, 3118), Tile(2387, 3119), Tile(2387, 3120),
+                Tile(2386, 3120), Tile(2386, 3121),
+            ),
         )
     }
 }

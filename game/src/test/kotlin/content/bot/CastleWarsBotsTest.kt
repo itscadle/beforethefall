@@ -36,6 +36,7 @@ import content.entity.player.effect.energy.runEnergy
 import content.minigame.castle_wars.CastleWars
 import content.minigame.castle_wars.CastleWarsBattlements.Companion.ropeLanding
 import content.minigame.castle_wars.CastleWarsFlag
+import content.minigame.castle_wars.guaranteeDoorDamage
 import content.skill.magic.spell.spellBook
 import content.skill.melee.weapon.multiTargets
 import content.skill.prayer.praying
@@ -88,6 +89,7 @@ import world.gregs.voidps.network.login.protocol.visual.update.player.EquipSlot
 import world.gregs.voidps.type.Tile
 import world.gregs.voidps.type.Zone
 import world.gregs.voidps.type.setRandom
+import kotlin.random.Random
 
 class CastleWarsBotsTest : WorldTest() {
 
@@ -532,10 +534,11 @@ class CastleWarsBotsTest : WorldTest() {
         }
 
         manager.add(attacker.bot)
-        attacker.bot.queue(BehaviourFrame(Resolver("gate_crossing_regression", 0, actions = actions)))
+        val routeTimeout = BotGoTo.routeTimeout(actions)
+        attacker.bot.queue(BehaviourFrame(Resolver("gate_crossing_regression", 0, routeTimeout, actions = actions)))
         until(25, bots) { lanthus[health, 100] == 100 }
         assertTrue(lanthus[health, 100] < 100, "Native ramming damages the gate")
-        until(120, bots) { lanthus[health, 100] != 0 }
+        until(routeTimeout, bots) { lanthus[health, 100] != 0 }
         until(40, bots) { attacker.tile !in Areas["castle_wars_${enemy}_supplies"] }
         assertEquals(0, lanthus[health, 100])
     }
@@ -780,6 +783,27 @@ class CastleWarsBotsTest : WorldTest() {
     }
 
     @Test
+    fun `Fourteen bots complete the actual full duration Castle Wars match`() {
+        val roles = listOf("saradomin", "zamorak").flatMap { team ->
+            listOf("attacker", "attacker", "hunter", "defender", "guard", "offensive_archer", "ice_mage").map { "castle_wars_${team}_$it" }
+        }
+        val bots = startGame(roles)
+        // Use a real seeded distribution for the entire match, not the maximum-roll fixture.
+        setRandom(Random(634))
+        val started = GameLoop.tick
+        assertEquals(roles.size / 2, bots.count { CastleWars.playingTeam(it) == "saradomin" })
+        assertEquals(roles.size / 2, bots.count { CastleWars.playingTeam(it) == "zamorak" })
+
+        until(2100, bots) { lanthus["castle_wars_game_active", false] }
+
+        assertTrue(GameLoop.tick - started >= 1900, "The match must not end early")
+        assertTrue(bots.all { it["castle_wars_games_played", 0] == 1 }, describe(bots))
+        assertTrue(bots.none { CastleWars.playingTeam(it) != null }, describe(bots))
+        assertTrue(bots.none { it.equipped(EquipSlot.Weapon).id.endsWith("_flag") })
+        assertTrue(bots.sumOf { it["castle_wars_total_tickets", 0] } > 0)
+    }
+
+    @Test
     fun `Bots rejoin once a game ends`() {
         val bots = startGame(ROLES)
         tick(20)
@@ -860,6 +884,10 @@ class CastleWarsBotsTest : WorldTest() {
         manager.remove(attacker.bot)
         // Return the flag if it's already been taken, otherwise the defender goes after it instead
         attacker.equipment.remove(EquipSlot.Weapon.index, "saradomin_flag")
+        // The former fixed 50 LP per swing hid the unarmed fixture; choose a proper melee weapon.
+        attacker.equipment.set(EquipSlot.Weapon.index, "rune_warhammer")
+        attacker.levels.set(Skill.Strength, 99)
+        attacker["combat_style"] = "crush"
         CastleWarsFlag.returnFlag("saradomin")
         attacker.tele(Tile(2426, 3090))
         val opened = GameObjects.findOrNull(Tile(2426, 3089), "castle_wars_saradomin_main_door_l_opened")
@@ -1413,7 +1441,7 @@ class CastleWarsBotsTest : WorldTest() {
             } else {
                 assertEquals(ropeTile, tied.single(), "Climb the exact enemy wall to which the hunter tied its rope")
             }
-            assertTrue(GameObjects.findLayerOrNull(ropeTile, ObjectLayer.WALL, "castle_wars_battlements_${enemyTeam}_climbable_with_rope") != null)
+            assertTrue(GameObjects.findLayerOrNull(ropeTile, ObjectLayer.WALL, "castle_wars_battlements_${enemyTeam}_climbable") != null)
             assertEquals(if (placed) 1 else 0, hunter.inventory.count("climbing_rope"), "An existing rope must be reused without consuming a second one")
         } else {
             repeat(22) {
@@ -1983,6 +2011,7 @@ class CastleWarsBotsTest : WorldTest() {
         until(50, bots) { bots.any { it["castle_wars_team", ""].isEmpty() } }
         lanthus["castle_wars_timer"] = 4
         until(150, bots) { bots.any { CastleWars.playingTeam(it) == null } }
+        guaranteeDoorDamage(bots)
         return bots
     }
 

@@ -97,6 +97,14 @@ class TimerQueue(
         }
     }
 
+    fun stopAllExcept(retained: Set<String>) {
+        for (name in names.toList()) {
+            if (name !in retained && clear(name)) {
+                stop(name, logout = true)
+            }
+        }
+    }
+
     override fun remaining(name: String): Int {
         if (!names.contains(name)) {
             return -1

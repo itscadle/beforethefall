@@ -1,6 +1,7 @@
 package content.minigame.castle_wars
 
 import WorldTest
+import content.entity.combat.hit.directHit
 import content.entity.effect.transform
 import floorItemOption
 import itemOption
@@ -89,6 +90,29 @@ internal class CastleWarsBarricadeTest : WorldTest() {
     }
 
     @Test
+    fun `Setting up a barricade spawns only that NPC immediately`() {
+        val player = player()
+        val pending = NPCs.add("castle_wars_barricade_zamorak", tile.add(2, 0))
+        player.itemOption("Set-up", "barricade_castle_wars")
+
+        assertEquals(1, NPCs.at(tile).count { it.id == "castle_wars_barricade_saradomin" })
+        assertTrue(NPCs.indexed(pending.index) == null)
+        tick()
+        assertTrue(NPCs.indexed(pending.index) === pending)
+    }
+
+    @Test
+    fun `Barricades do not soak melee or typeless hits`() {
+        val player = player()
+        for ((index, type) in listOf("slash", "damage").withIndex()) {
+            val barricade = createNPC("castle_wars_barricade_zamorak", tile.add(index + 2, 0))
+            val health = barricade.levels.get(Skill.Constitution)
+            barricade.directHit(300, type = type, source = player)
+            assertEquals(health - 300, barricade.levels.get(Skill.Constitution), type)
+        }
+    }
+
+    @Test
     fun `Barricades can't be stacked on later ticks`() {
         val first = player()
         val second = player()
@@ -128,7 +152,7 @@ internal class CastleWarsBarricadeTest : WorldTest() {
         val placedAt = player.tile
         tick(5)
 
-        assertEquals(placedAt, player.tile)
+        assertEquals(item.tile, player.tile)
         assertEquals(0, player.inventory.count("bronze_dagger"))
         assertEquals(1, NPCs.at(placedAt).count { it.id == "castle_wars_barricade_saradomin" })
     }

@@ -1,11 +1,11 @@
 package content.minigame.castle_wars
 
+import content.entity.combat.Combat
 import content.entity.combat.hit.directHit
 import content.entity.effect.clearTransform
 import content.entity.effect.transform
 import content.entity.gfx.areaGfx
 import org.rsmod.game.pathfinder.flag.CollisionFlag
-import world.gregs.voidps.engine.GameLoop
 import world.gregs.voidps.engine.Script
 import world.gregs.voidps.engine.client.clearCamera
 import world.gregs.voidps.engine.client.message
@@ -13,6 +13,10 @@ import world.gregs.voidps.engine.client.shakeCamera
 import world.gregs.voidps.engine.data.Settings
 import world.gregs.voidps.engine.data.definition.Areas
 import world.gregs.voidps.engine.entity.character.mode.EmptyMode
+import world.gregs.voidps.engine.entity.character.mode.combat.CombatMovement
+import world.gregs.voidps.engine.entity.character.mode.interact.Interact
+import world.gregs.voidps.engine.entity.character.mode.interact.PlayerOnFloorItemInteract
+import world.gregs.voidps.engine.entity.character.mode.interact.PlayerOnPlayerInteract
 import world.gregs.voidps.engine.entity.character.npc.NPCs
 import world.gregs.voidps.engine.entity.character.player.Player
 import world.gregs.voidps.engine.entity.character.player.chat.noInterest
@@ -20,27 +24,80 @@ import world.gregs.voidps.engine.entity.character.player.equip.equipped
 import world.gregs.voidps.engine.entity.character.sound
 import world.gregs.voidps.engine.entity.obj.GameObjects
 import world.gregs.voidps.engine.entity.obj.ObjectLayer
+import world.gregs.voidps.engine.inv.add
 import world.gregs.voidps.engine.inv.inventory
 import world.gregs.voidps.engine.inv.remove
 import world.gregs.voidps.engine.inv.replace
 import world.gregs.voidps.engine.map.collision.Collisions
+import world.gregs.voidps.engine.map.collision.check
 import world.gregs.voidps.engine.queue.queue
+import world.gregs.voidps.engine.timer.Timer
 import world.gregs.voidps.network.login.protocol.visual.update.player.EquipSlot
 import world.gregs.voidps.type.Tile
 
 class CastleWarsBarricade : Script {
     init {
-        // Attacks can't pass over a barricade, line of sight ignores this flag when the barricade itself is the target
         npcSpawn("castle_wars_barricade_*") {
             Collisions.add(tile.x, tile.y, tile.level, CollisionFlag.OBJECT_PROJECTILE_BLOCKER)
+            set("absorb_melee", 0)
+            set("absorb_stab", 0)
+            set("absorb_slash", 0)
+            set("absorb_crush", 0)
+            set("absorb_range", 0)
+            set("absorb_magic", 0)
+            set("absorb_typeless", 0)
+            set("absorb_damage", 0)
+            set("absorb_blaze", 0)
+            set("absorb_scorch", 0)
+            set("absorb_dragonfire", 0)
+            set("absorb_cannon", 0)
+            set("absorb_deflect", 0)
         }
 
         npcDeath("castle_wars_barricade_*") {
             Collisions.remove(tile.x, tile.y, tile.level, CollisionFlag.OBJECT_PROJECTILE_BLOCKER)
+            if (tile in Areas["castle_wars"] || tile in Areas["castle_wars_basement"]) {
+                CastleWarsFlag.restoreDroppedFlagCollision(tile)
+            }
         }
 
         npcDespawn("castle_wars_barricade_*") {
             Collisions.remove(tile.x, tile.y, tile.level, CollisionFlag.OBJECT_PROJECTILE_BLOCKER)
+            if (tile in Areas["castle_wars"] || tile in Areas["castle_wars_basement"]) {
+                CastleWarsFlag.restoreDroppedFlagCollision(tile)
+            }
+        }
+
+        timerStart("barricade_attack") { 1 }
+
+        timerTick("barricade_attack") {
+            if (NPCs.at(tile).none { it.id.startsWith("castle_wars_barricade_") }) {
+                return@timerTick Timer.CANCEL
+            }
+            val target = when (val current = mode) {
+                is PlayerOnPlayerInteract -> if (current.option == "Attack") current.target else null
+                is CombatMovement -> current.target
+                else -> null
+            }
+            if (target is Player && CastleWars.opposingTeams(this, target) && target.tile.level == tile.level) {
+                val origin = tile
+                val blocked = Collisions.check(origin, CollisionFlag.OBJECT)
+                if (blocked) Collisions.remove(origin.x, origin.y, origin.level, CollisionFlag.OBJECT)
+                try {
+                    Combat.combat(this, target)
+                } finally {
+                    if (blocked) Collisions.add(origin.x, origin.y, origin.level, CollisionFlag.OBJECT)
+                }
+            }
+            Timer.CONTINUE
+        }
+
+        moved {
+            if (NPCs.at(tile).any { it.id.startsWith("castle_wars_barricade_") }) {
+                softTimers.start("barricade_attack")
+            } else {
+                softTimers.stop("barricade_attack")
+            }
         }
 
         itemOption("Set-up", "barricade_castle_wars") {
@@ -58,26 +115,34 @@ class CastleWarsBarricade : Script {
                 message("You can't set up a barricade here.")
                 return@itemOption
             }
-            if (placed[tile]?.first == GameLoop.tick) {
-                message("You can't set up a barricade here.")
-                return@itemOption
-            }
             val team = equipped(EquipSlot.Cape).id.removeSuffix("_cloak_castle_wars")
-            placed.values.removeIf { it.first != GameLoop.tick }
+            if (team != "saradomin" && team != "zamorak") return@itemOption
             val existing = NPCs.count { it.id == "castle_wars_barricade_$team" && !it.dead }
-            val pending = placed.values.count { it.second == team }
             val maxBarricades = Settings["castleWars.barricadeTeamLimit", 10]
-            if (existing + pending >= maxBarricades) {
+            if (existing >= maxBarricades) {
                 message("Your team has already set up $maxBarricades defensive barricades.")
                 return@itemOption
             }
             if (!inventory.remove("barricade_castle_wars")) {
                 return@itemOption
             }
-            placed[tile] = GameLoop.tick to team
-            stopAction()
+            // Cancel pending object/item interactions but leave ordinary walking alone.
+            val floorTarget = (mode as? PlayerOnFloorItemInteract)?.target?.tile
+            if (mode is Interact || mode is CombatMovement) {
+                mode = EmptyMode
+                clearWatch()
+                queue.clearWeak()
+                suspension = null
+                steps.clear()
+                if (floorTarget != null && floorTarget != tile) walkTo(floorTarget)
+            }
             anim("castle_wars_barricade_setup")
-            NPCs.add("castle_wars_barricade_$team", tile)
+            val barricade = NPCs.addNow("castle_wars_barricade_$team", tile)
+            if (barricade.index < 0) {
+                inventory.add("barricade_castle_wars")
+                return@itemOption
+            }
+            softTimers.start("barricade_attack")
         }
 
         itemOnNPCOperate("tinderbox", "castle_wars_barricade_*") { (target) ->
@@ -127,23 +192,7 @@ class CastleWarsBarricade : Script {
         }
     }
 
-    /**
-     * Cancels whatever the player was doing, the same as walking away would
-     */
-    private fun Player.stopAction() {
-        mode = EmptyMode
-        steps.clear()
-        clearWatch()
-        queue.clearWeak()
-        suspension = null
-    }
-
     private fun blocked(tile: Tile) = BLOCKED_AREAS.any { tile in Areas[it] }
-
-    /**
-     * Barricades placed this tick by tile, which aren't spawned yet, with their team
-     */
-    private val placed = mutableMapOf<Tile, Pair<Int, String>>()
 
     companion object {
         private const val BURN_TICKS = 10

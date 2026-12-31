@@ -95,7 +95,7 @@ class Combat(val combatDefinitions: CombatDefinitions) :
 
     fun damage(character: Character, it: CombatDamage) {
         val (source, type) = it
-        if (source == character || type == "poison" || type == "disease" || type == "healed") {
+        if (source == character || type == "poison" || type == "disease" || type == "healed" || type == "catapult") {
             return
         }
         if (character.mode !is CombatMovement && character.mode !is PauseMode) {

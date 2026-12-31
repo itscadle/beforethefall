@@ -8,6 +8,8 @@ import content.entity.combat.*
 import content.entity.combat.Target
 import content.entity.combat.hit.directHit
 import content.entity.gfx.areaGfx
+import content.entity.player.combat.special.MAX_SPECIAL_ATTACK
+import content.entity.player.combat.special.specialAttackEnergy
 import content.entity.player.effect.energy.MAX_RUN_ENERGY
 import content.entity.player.effect.energy.runEnergy
 import content.entity.player.equip.DragonfireShield
@@ -15,11 +17,14 @@ import content.entity.player.inv.item.tradeable
 import content.entity.player.kept.ItemsKeptOnDeath
 import content.entity.player.logEvent
 import content.entity.proj.shoot
+import content.minigame.castle_wars.CastleWars
 import content.quest.instance
 import content.quest.instanceLogout
 import content.skill.prayer.getActivePrayerVarKey
 import content.skill.prayer.praying
 import content.skill.summoning.dismissFamiliar
+import content.skill.summoning.follower
+import content.skill.summoning.updateFamiliarInterface
 import content.social.trade.lend.Loan
 import world.gregs.voidps.engine.Script
 import world.gregs.voidps.engine.client.clearHinted
@@ -30,6 +35,7 @@ import world.gregs.voidps.engine.data.definition.ItemDefinitions
 import world.gregs.voidps.engine.entity.character.Character
 import world.gregs.voidps.engine.entity.character.Death
 import world.gregs.voidps.engine.entity.character.jingle
+import world.gregs.voidps.engine.entity.character.mode.Follow
 import world.gregs.voidps.engine.entity.character.move.tele
 import world.gregs.voidps.engine.entity.character.npc.NPCs
 import world.gregs.voidps.engine.entity.character.player.Player
@@ -63,6 +69,7 @@ class PlayerDeath : Script {
             // Timer cleanup clears the skull and active prayer book before loot is dropped.
             val protectedCount = ItemsKeptOnDeath.protectedCount(this)
             val onDeath = Death.killed(this@levelChanged)
+            val inCastleWars = !onDeath.dropItems && CastleWars.playingTeam(this) != null
             strongQueue("death") {
                 steps.clear()
                 val dealer = damageDealers.maxByOrNull { it.value }
@@ -90,10 +97,17 @@ class PlayerDeath : Script {
                 if (borrowed != null && beastOfBurden.contains(borrowed)) {
                     Loan.returnLoan(this)
                 }
-                timers.stopAll()
+                val retainedFamiliar = if (inCastleWars) follower else null
+                if (retainedFamiliar != null) {
+                    timers.stopAllExcept(setOf("familiar_timer", "summoning_drain", "forage", "familiar_heal"))
+                } else {
+                    timers.stopAll()
+                }
                 softTimers.stopAll()
                 clear(getActivePrayerVarKey())
-                dismissFamiliar()
+                if (!inCastleWars) {
+                    dismissFamiliar()
+                }
                 if (onDeath.dropItems) {
                     // Instance exit tile only applies while actually inside one; a leftover
                     // value would send the grave and every dropped item to that old tile.
@@ -112,6 +126,18 @@ class PlayerDeath : Script {
                     tele(onDeath.teleport!!)
                 } else {
                     tele(respawnTile)
+                }
+                if (inCastleWars) {
+                    specialAttackEnergy = MAX_SPECIAL_ATTACK
+                    if (retainedFamiliar != null && follower === retainedFamiliar && !retainedFamiliar.dead) {
+                        retainedFamiliar.tele(tile, clearMode = false)
+                        retainedFamiliar.clearWatch()
+                        retainedFamiliar.mode = Follow(retainedFamiliar, this)
+                        updateFamiliarInterface()
+                    }
+                    if (CastleWars.playingTeam(this) != null) {
+                        softTimers.startIfAbsent("castle_wars_start_room")
+                    }
                 }
                 face(Direction.SOUTH, update = false)
                 dead = false

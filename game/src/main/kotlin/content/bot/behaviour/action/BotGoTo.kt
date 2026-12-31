@@ -75,6 +75,21 @@ data class BotGoTo(val target: String, val condition: Condition? = null, val spr
         private const val SPREAD = "go_to_spreading"
         private const val STAY_CHANCE = 30
 
+        /**
+         * An actual Castle Wars gate has a 1000 LP pool and variable weapon damage.
+         * Allow lower-level attackers time to finish a breach, without lengthening
+         * ordinary route deadlines or changing how the bot starts an interaction.
+         */
+        internal fun routeTimeout(actions: List<BotAction>): Int {
+            val breachesGate = actions.any {
+                it is BotInteractObject &&
+                    it.option == "Attack" &&
+                    it.id.startsWith("castle_wars_") &&
+                    it.id.contains("_main_door_")
+            }
+            return TimeUnit.MINUTES.toTicks(if (breachesGate) 4 else 1)
+        }
+
         internal fun queueRoute(success: Boolean, list: MutableList<Int>, world: BotWorld, bot: Bot, target: String): BehaviourState {
             if (!success) {
                 return BehaviourState.Failed(Reason.NoRoute)
@@ -101,7 +116,7 @@ data class BotGoTo(val target: String, val condition: Condition? = null, val spr
                 actions[0] = finalWalk.copy(radius = 0)
             }
             if (actions.isNotEmpty()) {
-                bot.queue(BehaviourFrame(Resolver("go_to_$target", 0, TimeUnit.SECONDS.toTicks(60), actions = actions)))
+                bot.queue(BehaviourFrame(Resolver("go_to_$target", 0, routeTimeout(actions), actions = actions)))
             }
             if (nav != null) {
                 bot.queue(BehaviourFrame(nav))
