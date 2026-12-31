@@ -54,11 +54,11 @@ async function profile(zone, instant) {
 }
 
 for (const [zone, instant, short, exact, week, month, year] of [
-  ["America/New_York", "2026-12-31T04:28:00Z", "30 Dec 2026", /30 December 2026.*23:28.*GMT-5/, "Wed 30 Dec", "30 Dec", "Dec 2026"],
-  ["America/New_York", "2027-01-01T04:28:00Z", "31 Dec 2026", /31 December 2026.*23:28.*GMT-5/, "Thu 31 Dec", "31 Dec", "Dec 2026"],
-  ["America/New_York", "2026-07-01T03:28:00Z", "30 Jun 2026", /30 June 2026.*23:28.*GMT-4/, "Tue 30 Jun", "30 Jun", "Jun 2026"],
-  ["UTC", "2027-01-01T04:28:00Z", "1 Jan 2027", /1 January 2027.*04:28.*UTC/, "Fri 1 Jan", "1 Jan", "Jan 2027"],
-  ["Asia/Tokyo", "2026-12-31T16:28:00Z", "1 Jan 2027", /1 January 2027.*01:28.*GMT\+9/, "Fri 1 Jan", "1 Jan", "Jan 2027"],
+  ["America/New_York", "2026-12-31T04:28:00Z", "30 Dec 2026", /December 30, 2026.*11:28 PM.*GMT-5/, "Wed 30 Dec", "30 Dec", "Dec 2026"],
+  ["America/New_York", "2027-01-01T04:28:00Z", "31 Dec 2026", /December 31, 2026.*11:28 PM.*GMT-5/, "Thu 31 Dec", "31 Dec", "Dec 2026"],
+  ["America/New_York", "2026-07-01T03:28:00Z", "30 Jun 2026", /June 30, 2026.*11:28 PM.*GMT-4/, "Tue 30 Jun", "30 Jun", "Jun 2026"],
+  ["UTC", "2027-01-01T04:28:00Z", "1 Jan 2027", /January 1, 2027.*4:28 AM.*GMT/, "Fri 1 Jan", "1 Jan", "Jan 2027"],
+  ["Asia/Tokyo", "2026-12-31T16:28:00Z", "1 Jan 2027", /January 1, 2027.*1:28 AM.*GMT\+9/, "Fri 1 Jan", "1 Jan", "Jan 2027"],
 ]) {
   test(zone + " " + instant, async () => {
     const app = await profile(zone, instant);

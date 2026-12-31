@@ -85,7 +85,7 @@
     try {
       var date = new Date(iso);
       if (isNaN(date.getTime())) return "";
-      return date.toLocaleString("en-GB", { day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" });
+      return date.toLocaleString("en-US", { day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true, timeZoneName: "shortOffset" });
     } catch (e) {
       return "";
     }
