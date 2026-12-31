@@ -23,7 +23,7 @@ class PlayerDeathPrayerTest : WorldTest() {
         setRandom(object : FakeRandom() {
             override fun nextInt(until: Int) = until - 1
         })
-        val tile = Tile(3222, 3218)
+        val tile = if (pvp) Tile(2760, 5520) else Tile(3222, 3218)
         val player = createPlayer(tile)
         val enemy = createPlayer(tile.addX(1))
         player["in_pvp"] = pvp
