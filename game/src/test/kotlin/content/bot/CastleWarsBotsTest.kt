@@ -10,6 +10,7 @@ import content.bot.behaviour.BehaviourFrame
 import content.bot.behaviour.BehaviourState
 import content.bot.behaviour.BotGameWorld
 import content.bot.behaviour.BotWorld
+import content.bot.behaviour.action.BotCastSpell
 import content.bot.behaviour.action.BotChase
 import content.bot.behaviour.action.BotClearBarricade
 import content.bot.behaviour.action.BotFightPlayer
@@ -22,7 +23,9 @@ import content.bot.behaviour.condition.BotEnemiesNearby
 import content.bot.behaviour.condition.BotInArea
 import content.bot.behaviour.loadout.LoadoutDefinitions
 import content.bot.behaviour.setup.Resolver
+import content.entity.combat.Target
 import content.entity.combat.attacker
+import content.entity.combat.Target
 import content.entity.combat.attackers
 import content.entity.combat.hit.directHit
 import content.entity.combat.target
@@ -539,6 +542,73 @@ class CastleWarsBotsTest : WorldTest() {
     }
 
     @Test
+    fun `Saradomin flag carrier scores before continuing a fight at their stand`() =
+        scoreWhileFighting("saradomin", "zamorak", "attacker")
+
+    @Test
+    fun `Zamorak mage carrying the flag scores even without a main scoring action`() =
+        scoreWhileFighting("zamorak", "saradomin", "mage")
+
+    private fun scoreWhileFighting(team: String, enemy: String, role: String) {
+        val bots = startGame(listOf("castle_wars_${team}_$role", "castle_wars_${team}_defender", "castle_wars_${enemy}_attacker", "castle_wars_${enemy}_defender"))
+        val carrier = bots.first()
+        val opponent = bots[2]
+        for (other in bots.drop(1)) {
+            manager.remove(other.bot)
+            other["auto_retaliate"] = false
+        }
+        carrier.inventory.clear()
+        assertTrue(CastleWarsFlag.takeFlag(carrier, enemy))
+        val stand = if (team == "saradomin") Tile(2429, 3074, 3) else Tile(2370, 3133, 3)
+        carrier.tele(stand.addX(if (team == "saradomin") -3 else 3))
+        opponent.tele(carrier.tile.addY(1))
+        assertTrue(Target.attackable(opponent, carrier, message = false), "The pursuer can still attack the carrier")
+        val frame = carrier.bot.frames.first()
+        frame.index = frame.behaviour.actions.indexOfFirst { it is BotFightPlayer || it is BotCastSpell }
+        assertTrue(frame.index >= 0)
+        frame.state = BehaviourState.Running
+        carrier.mode = PlayerOnPlayerInteract(opponent, "Attack", carrier)
+        opponent.mode = PlayerOnPlayerInteract(carrier, "Attack", opponent)
+        assertEquals("${enemy}_flag", carrier.equipped(EquipSlot.Weapon).id)
+        assertEquals(0, lanthus["castle_wars_${team}_score", 0])
+
+        until(35, bots) { lanthus["castle_wars_${team}_score", 0] == 0 }
+
+        assertFalse(opponent.dead, "Scoring must not require killing the pursuer")
+        assertFalse(carrier.dead)
+        assertEquals(1, lanthus["castle_wars_${team}_score", 0])
+        assertEquals("safe", lanthus["castle_wars_${enemy}_flag", "taken"])
+        assertNotEquals("${enemy}_flag", carrier.equipped(EquipSlot.Weapon).id)
+    }
+
+    @Test
+    fun `Flag objectives stop on arrival without scattering while defensive posts still disperse`() {
+        val bots = startGame(listOf("castle_wars_saradomin_attacker", "castle_wars_saradomin_escort", "castle_wars_zamorak_runner", "castle_wars_zamorak_hunter"))
+        val (attacker, escort, runner, hunter) = bots
+        fun roomVisits(player: Player, team: String) = player.bot.frames.first().behaviour.actions.filterIsInstance<BotGoTo>()
+            .filter { it.target == "castle_wars_${team}_flag_room" }
+
+        for ((player, team) in listOf(attacker to "saradomin", runner to "zamorak")) {
+            val enemy = if (team == "saradomin") "zamorak" else "saradomin"
+            val inbound = roomVisits(player, enemy).single()
+            assertFalse(inbound.scatter || inbound.spread)
+            val outbound = roomVisits(player, team).single()
+            assertFalse(outbound.scatter || outbound.spread)
+
+            val stand = if (team == "saradomin") Tile(2429, 3074, 3) else Tile(2370, 3133, 3)
+            player.tele(stand.addX(if (team == "saradomin") -3 else 3))
+            val frame = player.bot.frames.first()
+            var walks = 0
+            val world = FakeWorld(execute = { _, _ -> walks++; true })
+            assertEquals(BehaviourState.Success, outbound.update(player.bot, world, frame))
+            assertEquals(0, walks, "A completed objective approach must not queue a random walk")
+        }
+
+        assertTrue(roomVisits(escort, "saradomin").any { it.scatter }, "Escort defensive post still disperses")
+        assertTrue(roomVisits(hunter, "saradomin").any { it.scatter }, "Hunter enemy-room pursuit still disperses")
+    }
+
+    @Test
     fun `An attacker scores at an empty own stand when the flag return setting is disabled`() = scoreAtEmptyStand(false)
 
     @Test
@@ -564,6 +634,10 @@ class CastleWarsBotsTest : WorldTest() {
             frame.index = frame.behaviour.actions.indexOfFirst { it is BotInteractObject && it.id.startsWith("castle_wars_saradomin_banner_stand") && it.option == "Capture" }
             assertTrue(frame.index >= 0)
             frame.state = BehaviourState.Running
+            enemy.tele(attacker.tile.addY(1))
+            attacker.mode = PlayerOnPlayerInteract(enemy, "Attack", attacker)
+            val reactiveScore = frame.behaviour.reactive.filterIsInstance<BotInteractObject>().single { it.option == "Capture" && it.id == "castle_wars_saradomin_banner_stand" }
+            assertFalse(reactiveScore.condition!!.check(attacker), "Do not reactively spam the empty stand")
             if (returnFlagToCapture) {
                 tick(15)
                 assertEquals(0, lanthus["castle_wars_saradomin_score", 0])
