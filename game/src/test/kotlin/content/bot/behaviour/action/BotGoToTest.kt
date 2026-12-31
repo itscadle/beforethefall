@@ -8,6 +8,7 @@ import content.bot.behaviour.BehaviourFrame
 import content.bot.behaviour.BehaviourState
 import content.bot.behaviour.Reason
 import content.bot.behaviour.condition.BotHasClock
+import content.bot.behaviour.navigation.NavigationShortcut
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -133,6 +134,20 @@ class BotGoToTest {
         val state = BotGoTo("home", spread = true).update(bot, world, BehaviourFrame(FakeBehaviour()))
         assertEquals(BehaviourState.Running, state)
         assertEquals(listOf(BotWalkTo(1235, 1235, radius = 0)), bot.frame().behaviour.actions)
+    }
+
+    @Test
+    fun `A nearby final walk after a shortcut keeps its normal radius`() {
+        Areas.set(mapOf("home" to AreaDefinition("home", Rectangle(1235, 1235, 1240, 1240))))
+        val shortcut = NavigationShortcut("teleport", weight = 1, timeout = 20)
+        val world = FakeWorld(
+            find = { _, list, _ -> list.addAll(listOf(1, 2)) },
+            actions = { if (it == 2) listOf(BotWalkTo(1235, 1235)) else null },
+            shortcut = { if (it == 1) shortcut else null },
+        )
+        assertEquals(BehaviourState.Running, BotGoTo("home").update(bot, world, BehaviourFrame(FakeBehaviour())))
+        assertEquals(listOf(BotWalkTo(1235, 1235)), bot.frames.first().behaviour.actions)
+        assertEquals(shortcut, bot.frames.last().behaviour)
     }
 
     @Test
