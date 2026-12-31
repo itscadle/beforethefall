@@ -54,7 +54,7 @@ class BotInteractFloorItemTest {
         var called = false
         val world = FakeWorld(
             execute = { _, instruction ->
-                called = instruction is InteractFloorItem
+                called = instruction is InteractFloorItem && instruction.option == 0
                 true
             },
         )

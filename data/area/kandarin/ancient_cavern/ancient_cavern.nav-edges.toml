@@ -44,7 +44,7 @@ edges = [
     { from = { x = 1625, y = 5302 }, to = { x = 1610, y = 5289 } },
     { from = { x = 1625, y = 5302 }, to = { x = 1626, y = 5302 }, actions = [{ object = { option = "Pass", id = "kuradal_barrier", x = 1625, y = 5302, radius = 0, success = { tile = { x = 1626, y = 5302, level = 0 } } } }, { tile = { x = 1626, y = 5302, radius = 1 } }], cost = 2 },
     { from = { x = 1626, y = 5302 }, to = { x = 1625, y = 5302 }, actions = [{ object = { option = "Pass", id = "kuradal_barrier", x = 1625, y = 5302, radius = 0, success = { tile = { x = 1625, y = 5302, level = 0 } } } }, { tile = { x = 1625, y = 5302, radius = 1 } }], cost = 2 },
-    
+
     { from = { x = 1636, y = 5304 }, to = { x = 1649, y = 5302 } },
     { from = { x = 1649, y = 5302 }, to = { x = 1650, y = 5302 }, actions = [{ object = { option = "Pass", id = "kuradal_barrier", x = 1649, y = 5302, radius = 0, success = { tile = { x = 1650, y = 5302, level = 0 } } } }, { tile = { x = 1650, y = 5302, radius = 1 } }], cost = 2 },
     { from = { x = 1650, y = 5302 }, to = { x = 1649, y = 5302 }, actions = [{ object = { option = "Pass", id = "kuradal_barrier", x = 1649, y = 5302, radius = 0, success = { tile = { x = 1649, y = 5302, level = 0 } } } }, { tile = { x = 1649, y = 5302, radius = 1 } }], cost = 2 },
