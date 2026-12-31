@@ -360,7 +360,17 @@ internal class ClanTest : WorldTest() {
             "clan_loot_rank" to "General",
             "coin_share_setting" to true,
         )
-        fun saved(): Map<String, Any?> = expected.keys.associateWith { if (online) owner.get<Any>(it) else storage.load("player")!!.variables[it] }
+        fun saved(): Map<String, Any?> {
+            if (online) return expected.keys.associateWith { owner.get<Any>(it) }
+            // A concurrent atomic file replacement on Windows can briefly prevent opening the file.
+            // Read one snapshot per poll; a persistent error still fails the bounded tickIf below.
+            val snapshot = try {
+                storage.load("player")?.variables
+            } catch (_: java.io.IOException) {
+                null
+            } ?: return emptyMap()
+            return expected.keys.associateWith { snapshot[it] }
+        }
         // Offline owners are saved in the background
         tickIf { (saved() != expected).also { if (it) Thread.sleep(10) } }
         assertEquals(expected, saved())
