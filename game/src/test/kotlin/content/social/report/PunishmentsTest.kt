@@ -196,7 +196,7 @@ internal class PunishmentsTest : WorldTest() {
         assertEquals(Rule.Scamming.title, offence.ruleName)
         assertEquals(player["muted_until", 0], offence.expires)
         assertEquals(player.activeBlackMarks().single(), offence.blackMark)
-        assertTrue(offence.evidence.single().endsWith("public: free armour trimming"))
+        assertTrue(offence.evidence.single().endsWith("public: offender: free armour trimming"))
     }
 
     @Test
