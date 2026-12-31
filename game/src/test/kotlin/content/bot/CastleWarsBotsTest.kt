@@ -9,6 +9,8 @@ import content.bot.allocation.BotSpawns
 import content.bot.behaviour.BehaviourFrame
 import content.bot.behaviour.BehaviourState
 import content.bot.behaviour.BotGameWorld
+import content.bot.behaviour.BotWorld
+import content.bot.behaviour.action.BotChase
 import content.bot.behaviour.action.BotClearBarricade
 import content.bot.behaviour.action.BotFightPlayer
 import content.bot.behaviour.action.BotGoTo
@@ -27,10 +29,12 @@ import content.entity.player.combat.special.specialAttack
 import content.entity.player.combat.special.specialAttackEnergy
 import content.entity.player.effect.energy.runEnergy
 import content.minigame.castle_wars.CastleWars
+import content.minigame.castle_wars.CastleWarsBattlements.Companion.ropeLanding
 import content.minigame.castle_wars.CastleWarsFlag
 import content.skill.melee.weapon.multiTargets
 import content.skill.prayer.praying
 import content.skill.summoning.follower
+import itemOnObject
 import objectOption
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -63,12 +67,16 @@ import world.gregs.voidps.engine.entity.character.player.skill.Skill
 import world.gregs.voidps.engine.entity.character.player.skill.level.Level
 import world.gregs.voidps.engine.entity.item.floor.FloorItems
 import world.gregs.voidps.engine.entity.obj.GameObjects
+import world.gregs.voidps.engine.entity.obj.ObjectLayer
+import world.gregs.voidps.engine.entity.obj.ObjectShape
 import world.gregs.voidps.engine.inv.add
 import world.gregs.voidps.engine.inv.clear
 import world.gregs.voidps.engine.inv.equipment
 import world.gregs.voidps.engine.inv.inventory
 import world.gregs.voidps.engine.inv.remove
 import world.gregs.voidps.engine.inv.removeToLimit
+import world.gregs.voidps.network.client.Instruction
+import world.gregs.voidps.network.client.instruction.InteractObject
 import world.gregs.voidps.network.login.protocol.visual.update.player.EquipSlot
 import world.gregs.voidps.type.Tile
 import world.gregs.voidps.type.Zone
@@ -779,6 +787,91 @@ class CastleWarsBotsTest : WorldTest() {
                 Tile(2417, 3075) to "Climb-down",
             ),
         )
+    }
+
+    @Test
+    fun `Bots follow a target over Saradomin's side wall rope`() = followRope("saradomin", Tile(2413, 3080), 2)
+
+    @Test
+    fun `Bots follow a target over Zamorak's side wall rope`() = followRope("zamorak", Tile(2386, 3127), 0)
+
+    private fun followRope(team: String, outside: Tile, rotation: Int) {
+        val bots = startGame(ROLES)
+        val target = bots.first { CastleWars.playingTeam(it) == team }
+        val defender = bots.first { CastleWars.playingTeam(it) != team }
+        bots.forEach { manager.remove(it.bot) }
+        target["auto_retaliate"] = false
+        val wall = createObject("castle_wars_battlements_${team}_climbable", outside, ObjectShape.WALL_STRAIGHT, rotation)
+        target.tele(outside)
+        defender.tele(if (rotation == 2) outside.addX(-1) else outside.addX(1))
+        tick(2)
+        target.inventory.add("climbing_rope")
+        target.itemOnObject(wall, target.inventory.indexOf("climbing_rope"))
+        tick(5)
+        val rope = GameObjects.findLayer(outside, ObjectLayer.WALL_DECORATION, "castle_wars_battlements_rope")
+        val landing = ropeLanding(rope)
+        val option = rope.def(target).options!!.indexOf("Climb") + 1
+        assertTrue(option > 0)
+        assertEquals(outside.level, landing.level)
+
+        val interactions = mutableListOf<InteractObject>()
+        val actual = BotGameWorld()
+        val world = object : BotWorld by actual {
+            override fun execute(player: Player, instruction: Instruction): Boolean {
+                if (instruction is InteractObject) interactions.add(instruction)
+                return actual.execute(player, instruction)
+            }
+        }
+        val bot = defender.bot
+        val action = BotFightPlayer(success = BotEnemiesNearby(radius = 10, max = 0), chase = BotInArea("castle_wars"))
+        val frame = BehaviourFrame(BotActivity("rope_chase"))
+        fun fight() {
+            target.levels.restore(Skill.Constitution, 1000)
+            defender.levels.restore(Skill.Constitution, 1000)
+            action.update(bot, world, frame)
+            tick()
+        }
+        repeat(3) { fight() }
+        assertEquals(target, bot.chase?.target)
+        target.objectOption(rope, "Climb")
+        var crossed = false
+        repeat(40) {
+            fight()
+            if (defender.tile == landing) crossed = true
+        }
+        assertEquals(landing, target.tile)
+        assertTrue(crossed, "The defender must land on the other side of the same-plane wall")
+        assertTrue(interactions.contains(InteractObject(rope.intId, rope.x, rope.y, option)), "The bot must use the actual rope interaction")
+        assertEquals(target, bot.chase?.target)
+    }
+
+    @Test
+    fun `Same-plane target movement does not choose an unrelated Climb object`() {
+        val bots = startGame(ROLES)
+        val defender = bots[1]
+        val target = bots[2]
+        bots.forEach { manager.remove(it.bot) }
+        val outside = Tile(2413, 3080)
+        defender.tele(outside.addX(-1))
+        target.tele(outside)
+        tick(2)
+        val unrelated = createObject("giant_mole_lair_escape_rope", outside)
+        assertTrue(unrelated.def(target).options!!.contains("Climb"))
+        val bot = defender.bot
+        val chase = BotChase(target)
+        bot.chase = chase
+        val interactions = mutableListOf<InteractObject>()
+        val actual = BotGameWorld()
+        val world = object : BotWorld by actual {
+            override fun execute(player: Player, instruction: Instruction): Boolean {
+                if (instruction is InteractObject) interactions.add(instruction)
+                return actual.execute(player, instruction)
+            }
+        }
+        target.tele(outside.addX(1))
+        assertNull(chase.update(bot, world, 10))
+        assertTrue(interactions.isEmpty(), "Only the exact Castle Wars battlement rope may be used")
+        assertEquals(target, bot.chase?.target)
     }
 
     @Test

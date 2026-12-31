@@ -4,6 +4,8 @@ import content.bot.Bot
 import content.bot.behaviour.BehaviourState
 import content.bot.behaviour.BotWorld
 import content.entity.combat.Target
+import content.minigame.castle_wars.CastleWars
+import content.minigame.castle_wars.CastleWarsBattlements.Companion.ropeLanding
 import world.gregs.voidps.engine.GameLoop
 import world.gregs.voidps.engine.data.definition.Areas
 import world.gregs.voidps.engine.entity.character.mode.EmptyMode
@@ -11,10 +13,13 @@ import world.gregs.voidps.engine.entity.character.mode.combat.CombatMovement
 import world.gregs.voidps.engine.entity.character.mode.interact.PlayerOnPlayerInteract
 import world.gregs.voidps.engine.entity.character.player.Player
 import world.gregs.voidps.engine.entity.character.player.Players
+import world.gregs.voidps.engine.entity.obj.GameObject
 import world.gregs.voidps.engine.entity.obj.GameObjects
+import world.gregs.voidps.engine.entity.obj.ObjectLayer
 import world.gregs.voidps.engine.map.Spiral
 import world.gregs.voidps.network.client.instruction.InteractObject
 import world.gregs.voidps.network.client.instruction.InteractPlayer
+import world.gregs.voidps.type.Direction
 import world.gregs.voidps.type.Tile
 
 /**
@@ -23,6 +28,8 @@ import world.gregs.voidps.type.Tile
  */
 class BotChase(val target: Player) {
     private val lastSeen = mutableMapOf<Int, Tile>()
+    private var lastTargetTile = target.tile
+    private var rope: GameObject? = null
 
     /**
      * Several actions can follow the same target, so only the first update each tick does anything
@@ -35,7 +42,7 @@ class BotChase(val target: Player) {
     }
 
     /**
-     * Ticks spent on a different floor to the [target]
+     * Ticks spent following a transition to the [target]
      */
     private var ticks = 0
 
@@ -64,6 +71,25 @@ class BotChase(val target: Player) {
         val targetFloor = floor(target.tile)
         val floor = floor(player.tile)
         lastSeen[targetFloor] = target.tile
+        val previous = lastTargetTile
+        lastTargetTile = target.tile
+        // A battlement rope crosses a wall without changing plane. Detect its exact landing
+        // before the ordinary same-floor chase returns, and keep the crossing until completed.
+        if (rope == null && previous != target.tile && previous.within(target.tile, 2) && CastleWars.opposingTeams(player, target)) {
+            rope = crossedRope(previous, target.tile)?.takeIf { outside(it, player.tile) }
+        }
+        val crossing = rope
+        if (crossing != null) {
+            if (player.tile == ropeLanding(crossing)) {
+                rope = null
+                ticks = 0
+                if (floor == targetFloor) {
+                    return attack(bot, world)
+                }
+            } else {
+                return followRope(bot, world, radius, crossing)
+            }
+        }
         if (floor == targetFloor) {
             if (player.tile.distanceTo(target.tile) > radius * 2) {
                 return stop(bot)
@@ -89,6 +115,44 @@ class BotChase(val target: Player) {
         }
         val option = if (targetFloor > floor) "Climb-up" else "Climb-down"
         return if (climb(player, world, tile, option)) BehaviourState.Running else stop(bot)
+    }
+
+    /** Only the native Castle Wars rope can be the transition, never an arbitrary Climb object. */
+    private fun crossedRope(previous: Tile, landing: Tile): GameObject? {
+        for (direction in Direction.cardinal) {
+            val source = landing.add(direction)
+            val obj = GameObjects.findLayerOrNull(source, ObjectLayer.WALL_DECORATION, ROPE) ?: continue
+            if (ropeLanding(obj) == landing && previous.within(source, 1) && outside(obj, previous)) {
+                return obj
+            }
+        }
+        return null
+    }
+
+    private fun outside(rope: GameObject, tile: Tile): Boolean {
+        if (tile.level != rope.level) return false
+        val direction = ropeLanding(rope).delta(rope.tile)
+        val offset = tile.delta(rope.tile)
+        return offset.x * direction.x + offset.y * direction.y <= 0
+    }
+
+    private fun followRope(bot: Bot, world: BotWorld, radius: Int, crossing: GameObject): BehaviourState? {
+        val player = bot.player
+        stopFighting(bot)
+        if (++ticks > TIMEOUT || !CastleWars.opposingTeams(player, target) ||
+            !player.tile.within(crossing.tile, radius * 2) ||
+            GameObjects.findLayerOrNull(crossing.tile, ObjectLayer.WALL_DECORATION, ROPE) != crossing
+        ) {
+            return stop(bot)
+        }
+        if (player.delayed || bot.mode !is EmptyMode) {
+            return BehaviourState.Running
+        }
+        val option = crossing.def(player).options?.indexOf("Climb") ?: -1
+        if (option == -1) {
+            return stop(bot)
+        }
+        return if (world.execute(player, InteractObject(crossing.intId, crossing.x, crossing.y, option + 1))) BehaviourState.Running else stop(bot)
     }
 
     /**
@@ -142,6 +206,7 @@ class BotChase(val target: Player) {
     }
 
     private companion object {
+        private const val ROPE = "castle_wars_battlements_rope"
         private const val TIMEOUT = 30
         private const val SEARCH_RADIUS = 4
         private const val UNDERGROUND = 6400

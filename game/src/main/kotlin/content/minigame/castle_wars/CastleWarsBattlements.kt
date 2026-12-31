@@ -10,6 +10,7 @@ import world.gregs.voidps.engine.entity.obj.replace
 import world.gregs.voidps.engine.inv.inventory
 import world.gregs.voidps.engine.inv.remove
 import world.gregs.voidps.type.Direction
+import world.gregs.voidps.type.Tile
 
 /**
  * Walls around each castle can be scaled by tying a climbing rope to their battlements,
@@ -34,17 +35,19 @@ class CastleWarsBattlements : Script {
         }
 
         objectOperate("Climb", "castle_wars_battlements_rope") { (target) ->
-            val direction = direction(target)
-            val outside = target.tile
-            val inside = outside.add(direction)
-            tele(inside)
+            tele(ropeLanding(target))
         }
     }
 
-    private fun direction(obj: GameObject): Direction = when (obj.rotation) {
-        0 -> Direction.WEST
-        1 -> Direction.NORTH
-        2 -> Direction.EAST
-        else -> Direction.SOUTH
+    companion object {
+        /** The native rope is a one-way climb from the outside to the adjacent wall tile. */
+        fun ropeLanding(obj: GameObject): Tile = obj.tile.add(
+            when (obj.rotation) {
+                0 -> Direction.WEST
+                1 -> Direction.NORTH
+                2 -> Direction.EAST
+                else -> Direction.SOUTH
+            },
+        )
     }
 }
