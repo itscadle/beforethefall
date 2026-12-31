@@ -467,8 +467,6 @@ class BotCommands(
                         continue
                     }
                     manager.remove(bot)
-                if (bot.allocation != null && bot.allocation != "world") releaseAllocatedName(accountName)
-                evilTreeHelpers.remove(this)
                     Script.launch {
                         accounts.logout(bot.player, true)
                     }

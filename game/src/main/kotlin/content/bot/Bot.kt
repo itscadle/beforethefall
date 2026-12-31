@@ -42,10 +42,6 @@ data class Bot(val player: Player) : Character by player {
      * - [content.bot.BotManager.handleFail]: soft-fail on the pinned activity does not blacklist it.
      */
     var pinned: String? = null
-    var allocation: String? = null
-    var role: String? = null
-    var buildLevels: Map<Skill, Int> = emptyMap()
-    var loadout: String? = null
 
     /**
      * Makes up the numbers for real players, see [content.bot.allocation.BotSpawnConfig.fillAreas].
