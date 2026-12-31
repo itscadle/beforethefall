@@ -41,8 +41,6 @@ import world.gregs.voidps.engine.entity.item.Item
 import world.gregs.voidps.engine.entity.item.floor.FloorItems
 import world.gregs.voidps.engine.event.AuditLog
 import world.gregs.voidps.engine.inv.*
-import world.gregs.voidps.engine.inv.transact.operation.AddItem.add
-import world.gregs.voidps.engine.inv.transact.operation.SetCharge.setCharge
 import world.gregs.voidps.engine.map.Spiral
 import world.gregs.voidps.engine.queue.strongQueue
 import world.gregs.voidps.engine.timer.toTicks
@@ -213,19 +211,14 @@ class PlayerDeath : Script {
     // TODO get correct graphic heights, delays and curves
 
     /**
-     * The player is already flagged as dead by the time these go off, which stops them from attacking or damaging anyone
+     * Death prayers use the explicit deathPrayer combat exception without reviving the source.
      */
     fun deathPrayers(source: Player) {
         if (!source.praying("retribution") && !source.praying("wrath")) {
             return
         }
-        source.dead = false
-        try {
-            retribution(source)
-            wrath(source)
-        } finally {
-            source.dead = true
-        }
+        retribution(source)
+        wrath(source)
     }
 
     fun retribution(source: Player) {
