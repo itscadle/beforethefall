@@ -9,7 +9,7 @@ package world.gregs.voidps.engine.data
  * @param mute Whether a moderator requested the accused be muted
  * @param suggestion Additional text submitted with the report
  * @param time Epoch second timestamp the report was received
- * @param evidence Recent chat messages sent by the accused player
+ * @param evidence Recent chat evidence witnessed by the reporter
  */
 data class AbuseReport(
     val reporter: String,
@@ -21,3 +21,24 @@ data class AbuseReport(
     val time: Int,
     val evidence: List<String>,
 )
+
+/** Escape report strings for TOML basic string literals, without changing stored evidence. */
+internal fun String.reportTomlText(): String = buildString {
+    for (char in this@reportTomlText) {
+        when (char) {
+            '\\' -> append("\\\\")
+            '"' -> append("\\\"")
+            '\b' -> append("\\b")
+            '\t' -> append("\\t")
+            '\n' -> append("\\n")
+            '\u000C' -> append("\\f")
+            '\r' -> append("\\r")
+            else -> if (char.code < 32 || char.code == 127) {
+                append("\\u")
+                append(char.code.toString(16).padStart(4, '0'))
+            } else {
+                append(char)
+            }
+        }
+    }
+}

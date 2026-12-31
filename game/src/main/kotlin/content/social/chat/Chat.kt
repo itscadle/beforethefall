@@ -45,7 +45,7 @@ class Chat(val huffman: Huffman) : Script {
                 return@instruction
             }
             AuditLog.event(player, "told", target, message)
-            ChatHistory.add(player, "private", message)
+            ChatHistory.privateMessage(player, target, message)
             val compressed = huffman.compress(message)
             player.client?.privateChatTo(target.name, compressed)
             target.client?.privateChatFrom(player.name, player.rights.ordinal, compressed)
@@ -72,18 +72,24 @@ class Chat(val huffman: Huffman) : Script {
             when (player.chatType) {
                 "public" -> {
                     AuditLog.event(player, "said", text)
-                    ChatHistory.add(player, "public", text)
+                    val evidence = ChatHistory.publicMessage(player, text)
                     val compressed = huffman.compress(text)
                     if (player.inDungeoneering) {
                         for (member in player.dungeonMembers) {
                             if (!member.ignores(player)) {
-                                member.client?.publicChat(player.index, effects, player.rights.ordinal, compressed)
+                                member.client?.let {
+                                    it.publicChat(player.index, effects, player.rights.ordinal, compressed)
+                                    if (member != player) ChatHistory.observePublic(member, evidence)
+                                }
                             }
                         }
                     } else {
                         Players.forEachNear(player.tile, VIEW_RADIUS) {
                             if (!it.ignores(player)) {
-                                it.client?.publicChat(player.index, effects, player.rights.ordinal, compressed)
+                                it.client?.let { client ->
+                                    client.publicChat(player.index, effects, player.rights.ordinal, compressed)
+                                    if (it != player) ChatHistory.observePublic(it, evidence)
+                                }
                             }
                         }
                         BotChat.heard(player, text)

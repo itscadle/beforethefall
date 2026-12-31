@@ -1,41 +1,119 @@
 package content.social.chat
 
 import world.gregs.voidps.engine.entity.character.player.Player
+import world.gregs.voidps.engine.entity.character.player.name
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.TimeUnit
 
 /**
- * Tracks recent chat messages per account for use as abuse report evidence
- * Note: not thread safe; only use within game thread
+ * Recent chat evidence from each player's perspective. Only accessed on the game thread.
  */
 object ChatHistory {
 
-    data class Entry(val time: Long, val type: String, val text: String)
+    data class Entry(
+        val time: Long,
+        val sequence: Long,
+        val type: String,
+        val speaker: String,
+        val speakerName: String,
+        val text: String,
+        val recipientName: String? = null,
+    ) {
+        fun format(): String {
+            val names = if (recipientName == null) speakerName else "$speakerName -> $recipientName"
+            return "[" + FORMAT.format(Instant.ofEpochMilli(time)) + "] $type: $names: $text"
+        }
+    }
+
+    private class History {
+        val sent = ArrayDeque<Entry>()
+        val publicMessages = linkedMapOf<String, ArrayDeque<Entry>>()
+        val privateMessages = linkedMapOf<String, ArrayDeque<Entry>>()
+    }
 
     private const val MAX_ENTRIES = 20
+    private const val MAX_CONTEXT = 200
+    private const val MAX_PEERS = 128
     private val MAX_AGE = TimeUnit.MINUTES.toMillis(5)
     private val FORMAT = DateTimeFormatter.ofPattern("HH:mm:ss").withZone(ZoneOffset.UTC)
-    private val history = mutableMapOf<String, ArrayDeque<Entry>>()
+    private val history = mutableMapOf<String, History>()
+    private var sequence = 0L
+
+    private fun entry(player: Player, type: String, text: String, recipient: Player? = null) = Entry(System.currentTimeMillis(), sequence++, type, player.accountName, player.name, text, recipient?.name)
+
+    private fun account(name: String) = history.getOrPut(name) { History() }
 
     fun add(player: Player, type: String, text: String) {
-        val entries = history.getOrPut(player.accountName) { ArrayDeque() }
-        entries.addLast(Entry(System.currentTimeMillis(), type, text))
+        append(account(player.accountName).sent, entry(player, type, text))
+    }
+
+    /** Record the sender once, even for a bot with no network client. */
+    fun publicMessage(player: Player, text: String): Entry {
+        val entry = entry(player, "public", text)
+        append(account(player.accountName).sent, entry)
+        observePublic(player, entry)
+        return entry
+    }
+
+    /** Record only recipients eligible to receive the public packet. */
+    fun observePublic(observer: Player, entry: Entry) {
+        append(account(observer.accountName).publicMessages, entry.speaker, entry)
+    }
+
+    fun privateMessage(player: Player, target: Player, text: String) {
+        val entry = entry(player, "private", text, target)
+        append(account(player.accountName).sent, entry)
+        append(account(player.accountName).privateMessages, target.accountName, entry)
+        if (player != target) {
+            append(account(target.accountName).privateMessages, player.accountName, entry)
+        }
+    }
+
+    /** Recent messages sent by [account], not messages they merely received. */
+    fun recent(account: String): List<String> {
+        val entries = history[account]?.sent ?: return emptyList()
         trim(entries)
+        return entries.map { it.format() }
     }
 
     /**
-     * Snapshot of the recent messages sent by [account], formatted for storage
+     * The last 20 public lines from the two participants, recent nearby public context
+     * separately, and up to 20 direct private lines exchanged between them.
+     * Never read the accused's unseen public or unrelated private/clan conversations.
      */
-    fun recent(account: String): List<String> {
-        val entries = history[account] ?: return emptyList()
-        trim(entries)
-        return entries.map { "[${FORMAT.format(Instant.ofEpochMilli(it.time))}] ${it.type}: ${it.text}" }
+    fun evidence(reporter: String, reported: String): List<String> {
+        val observer = history[reporter] ?: return emptyList()
+        val public = observer.publicMessages.values.flatMap { entries ->
+            trim(entries)
+            entries.toList()
+        }.sortedBy { it.sequence }
+        val participants = public.filter { it.speaker == reporter || it.speaker == reported }.takeLast(MAX_ENTRIES)
+        val context = public.filter { it.speaker != reporter && it.speaker != reported }.takeLast(MAX_CONTEXT)
+        val direct = observer.privateMessages[reported]?.let {
+            trim(it)
+            it.toList()
+        }.orEmpty()
+        return (participants + context + direct).sortedBy { it.sequence }.map { it.format() }
     }
 
     fun clear(account: String) {
         history.remove(account)
+    }
+
+    private fun append(peers: MutableMap<String, ArrayDeque<Entry>>, peer: String, entry: Entry) {
+        val entries = peers.remove(peer) ?: ArrayDeque()
+        append(entries, entry)
+        peers[peer] = entries
+        if (peers.size > MAX_PEERS) {
+            peers.remove(peers.keys.first())
+        }
+    }
+
+    private fun append(entries: ArrayDeque<Entry>, entry: Entry) {
+        entries.addLast(entry)
+        trim(entries)
     }
 
     private fun trim(entries: ArrayDeque<Entry>) {

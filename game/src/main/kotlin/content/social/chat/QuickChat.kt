@@ -45,6 +45,7 @@ class QuickChat(
             player.client?.privateQuickChatTo(target.name, file, data)
             val text = definition.buildString(EnumDefinitions.definitions, ItemDefinitions.definitions, data)
             AuditLog.event(player, "told_qc", target, text)
+            ChatHistory.privateMessage(player, target, text)
             target.client?.privateQuickChatFrom(player.name, player.rights.ordinal, file, data)
         }
 
@@ -55,16 +56,23 @@ class QuickChat(
                     val data = generateData(player, file, data)
                     val text = definition.buildString(EnumDefinitions.definitions, ItemDefinitions.definitions, data)
                     AuditLog.event(player, "said_qc", text)
+                    val evidence = ChatHistory.publicMessage(player, text)
                     if (player.inDungeoneering) {
                         for (member in player.dungeonMembers) {
                             if (!member.ignores(player)) {
-                                member.client?.publicQuickChat(player.index, 0x8000, player.rights.ordinal, file, data)
+                                member.client?.let {
+                                    it.publicQuickChat(player.index, 0x8000, player.rights.ordinal, file, data)
+                                    if (member != player) ChatHistory.observePublic(member, evidence)
+                                }
                             }
                         }
                     } else {
                         Players.forEachNear(player.tile, VIEW_RADIUS) { other ->
                             if (!other.ignores(player)) {
-                                other.client?.publicQuickChat(player.index, 0x8000, player.rights.ordinal, file, data)
+                                other.client?.let {
+                                    it.publicQuickChat(player.index, 0x8000, player.rights.ordinal, file, data)
+                                    if (other != player) ChatHistory.observePublic(other, evidence)
+                                }
                             }
                         }
                         BotChat.heard(player, text, file)

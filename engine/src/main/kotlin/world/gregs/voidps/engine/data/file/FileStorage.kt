@@ -9,6 +9,7 @@ import world.gregs.voidps.engine.data.Settings
 import world.gregs.voidps.engine.data.Storage
 import world.gregs.voidps.engine.data.config.AccountDefinition
 import world.gregs.voidps.engine.data.exchange.*
+import world.gregs.voidps.engine.data.reportTomlText
 import world.gregs.voidps.engine.entity.character.player.chat.clan.Clan
 import world.gregs.voidps.engine.entity.character.player.chat.clan.ClanRank
 import java.io.File
@@ -100,14 +101,14 @@ class FileStorage(
         parent.mkdirs()
         val file = parent.resolve("${report.time}-${report.reporter}.toml")
         Config.fileWriter(file) {
-            writePair("reporter", report.reporter)
-            writePair("reported", report.reported)
+            writePair("reporter", report.reporter.reportTomlText())
+            writePair("reported", report.reported.reportTomlText())
             writePair("rule", report.rule)
-            writePair("rule_name", report.ruleName)
+            writePair("rule_name", report.ruleName.reportTomlText())
             writePair("mute", report.mute)
-            writePair("suggestion", report.suggestion)
+            writePair("suggestion", report.suggestion.reportTomlText())
             writePair("time", report.time)
-            writePair("evidence", report.evidence)
+            writePair("evidence", report.evidence.map { it.reportTomlText() })
         }
     }
 

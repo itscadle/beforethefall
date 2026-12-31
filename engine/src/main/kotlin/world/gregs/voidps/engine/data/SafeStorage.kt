@@ -64,14 +64,14 @@ class SafeStorage(
         val file = parent.resolve("${report.time}-${report.reporter}.toml")
         file.writeText(
             buildString {
-                appendLine("reporter = \"${report.reporter}\"")
-                appendLine("reported = \"${report.reported}\"")
+                appendLine("reporter = \"${report.reporter.reportTomlText()}\"")
+                appendLine("reported = \"${report.reported.reportTomlText()}\"")
                 appendLine("rule = ${report.rule}")
-                appendLine("rule_name = \"${report.ruleName}\"")
+                appendLine("rule_name = \"${report.ruleName.reportTomlText()}\"")
                 appendLine("mute = ${report.mute}")
-                appendLine("suggestion = \"${report.suggestion}\"")
+                appendLine("suggestion = \"${report.suggestion.reportTomlText()}\"")
                 appendLine("time = ${report.time}")
-                appendLine("evidence = [${report.evidence.joinToString(", ") { "\"${it}\"" }}]")
+                appendLine("evidence = [${report.evidence.joinToString(", ") { "\"${it.reportTomlText()}\"" }}]")
             },
         )
     }

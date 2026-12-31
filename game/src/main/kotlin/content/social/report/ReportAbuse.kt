@@ -87,7 +87,7 @@ class ReportAbuse(val reports: Reports, val accounts: AccountDefinitions) : Scri
                     mute = muted,
                     suggestion = suggestion,
                     time = epochSeconds(),
-                    evidence = ChatHistory.recent(account),
+                    evidence = ChatHistory.evidence(player.accountName, account),
                 ),
             )
             AuditLog.event(player, "report_abuse", target ?: name, rule.name, muted)
