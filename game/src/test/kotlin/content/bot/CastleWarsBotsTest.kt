@@ -752,6 +752,7 @@ class CastleWarsBotsTest : WorldTest() {
             other["auto_retaliate"] = false
         }
         until(600, bots) { hunter.tile !in Areas["castle_wars_zamorak_gate"] }
+        settle(hunter, bots)
         assertTrue(CastleWarsFlag.takeFlag(carrier, "saradomin"))
         decoy.tele(hunter.tile.add(1, 0))
         carrier.tele(hunter.tile.add(if (hunter.tile.x - 4 >= 2369) -4 else 4, 0))
@@ -769,6 +770,7 @@ class CastleWarsBotsTest : WorldTest() {
             other["auto_retaliate"] = false
         }
         until(600, bots) { hunter.tile !in Areas["castle_wars_zamorak_gate"] }
+        settle(hunter, bots)
         decoy.tele(hunter.tile.add(1, 0))
         until(20, bots) { hunter.target != decoy }
         assertTrue(CastleWarsFlag.takeFlag(carrier, "saradomin"))
