@@ -1246,12 +1246,13 @@ class CastleWarsBotsTest : WorldTest() {
         val position = if (blue) Tile(2420, 3092) else Tile(2379, 3116)
         hunter.tele(position)
         tick(2)
-        // Keep this fixture within reach of the actual rope while exercising ordinary native walks.
+        // Alternate between two nearby approach tiles, keeping the actual rope in interaction range.
         setRandom(object : FakeRandom() {
+            private var side = 0
             override fun nextInt(from: Int, until: Int) = when {
-                from == 2418 && until == 2431 -> 2420
+                from == 2418 && until == 2431 -> 2420 + (++side % 2)
                 from == 3091 && until == 3101 -> 3092
-                from == 2369 && until == 2381 -> 2379
+                from == 2369 && until == 2381 -> 2378 + (++side % 2)
                 from == 3109 && until == 3118 -> 3116
                 else -> super.nextInt(from, until)
             }

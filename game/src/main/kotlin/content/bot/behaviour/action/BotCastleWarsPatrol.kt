@@ -6,7 +6,6 @@ import content.bot.behaviour.BehaviourState
 import content.bot.behaviour.BotWorld
 import content.bot.behaviour.condition.Condition
 import content.minigame.castle_wars.CastleWars
-import content.minigame.castle_wars.CastleWarsBattlements.Companion.ropeLanding
 import world.gregs.voidps.engine.data.definition.Areas
 import world.gregs.voidps.engine.entity.character.mode.EmptyMode
 import world.gregs.voidps.engine.entity.character.mode.interact.PlayerOnObjectInteract
@@ -65,9 +64,8 @@ data class BotCastleWarsPatrol(val enemy: String, val condition: Condition) : Bo
         for (tile in Spiral.spiral(player.tile, 15)) {
             val rope = GameObjects.findLayerOrNull(tile, ObjectLayer.WALL_DECORATION, ROPE) ?: continue
             if (GameObjects.findLayerOrNull(tile, ObjectLayer.WALL, "castle_wars_battlements_${enemy}_climbable_with_rope") == null) continue
-            val inward = ropeLanding(rope).delta(tile)
-            val offset = player.tile.delta(tile)
-            if (offset.x * inward.x + offset.y * inward.y > 0) continue
+            // A hunter outside the gate can be on the interior side of the extended side-wall plane.
+            // Let the native object interaction find a walkable approach to the actual rope.
             val option = rope.def(player).options?.indexOf("Climb") ?: -1
             if (option != -1 && world.execute(player, InteractObject(rope.intId, rope.x, rope.y, option + 1))) {
                 return true
