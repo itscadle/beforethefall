@@ -129,6 +129,7 @@ class BotCommands(
             if (!isBot) return@playerDeath
             val bot = bot
             val allocation = BotSpawns.getOrNull(bot.allocation ?: return@playerDeath) ?: return@playerDeath
+            if (allocation.config.enabledSetting != null || allocation.id in CONTENT_MANAGED_ROLES) return@playerDeath
             val role = allocation.role(bot.role ?: return@playerDeath) ?: return@playerDeath
             if (allocation.id == "clan_wars_ffa_safe" || allocation.id == "clan_wars_ffa_dangerous") {
                 if (allocation.id == "clan_wars_ffa_safe" && tile !in Areas["clan_wars_ffa_dangerous_arena"]) it.dropItems = false
@@ -146,6 +147,7 @@ class BotCommands(
             if (!isBot || dead) return@entered
             val bot = bot
             val allocation = BotSpawns.getOrNull(bot.allocation ?: return@entered) ?: return@entered
+            if (allocation.config.enabledSetting != null || allocation.id in CONTENT_MANAGED_ROLES) return@entered
             if (area.name !in allocation.config.restockAreas) return@entered
             val role = allocation.role(bot.role ?: return@entered) ?: return@entered
             refresh(bot, allocation, role)
@@ -711,6 +713,7 @@ class BotCommands(
     companion object {
         private const val LOOT_PENDING_TICKS = 60
         private const val CASTLE_WARS = "castle_wars"
+        private val CONTENT_MANAGED_ROLES = setOf("stealing_creation", "stealing_creation_hard", "barbarian_assault")
         private val DIFFICULTIES = mapOf("easy" to "low", "mid" to "mid", "hard" to "high", "elite" to "elite")
         private val MATCH_SIZES = mapOf("1v1" to 1, "2v2" to 2, "3v3" to 3, "5v5" to 5)
 
