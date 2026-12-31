@@ -32,6 +32,8 @@ For an instance's own website, set the following in the root `game.properties` (
 web.site.theme=classic
 web.site.classic.art=/path/to/local/images
 web.site.local.world=true
+# Optional: start the hosted browser client in the native lobby (default false).
+web.site.local.lobby=true
 web.site.local.name=Example
 web.site.local.address=example.invalid:43594
 ```

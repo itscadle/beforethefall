@@ -52,6 +52,7 @@ data class WorldEntry(
     /** Optional public RSA moduli for the native browser client; never private exponents. */
     val loginModulus: String? = null,
     val js5Modulus: String? = null,
+    val lobby: Boolean = false,
 ) {
     /** "Name · Region" once a [name] is set, otherwise just the region. */
     val label: String get() = if (name.isEmpty()) region else "$name · $region"
@@ -83,7 +84,7 @@ private fun loadWorlds(path: String = "./web/site/src/main/resources/static/worl
 }
 
 /** A hosted site advertises only its own world; the distributed static directory is unchanged. */
-fun hostedWorld(name: String, address: String, loginModulus: String? = null, js5Modulus: String? = null, worldNumber: Int = 1): WorldEntry = WorldEntry(
+fun hostedWorld(name: String, address: String, loginModulus: String? = null, js5Modulus: String? = null, worldNumber: Int = 1, lobby: Boolean = false): WorldEntry = WorldEntry(
     number = worldNumber,
     region = "Hosted world",
     mode = "Normal",
@@ -94,6 +95,7 @@ fun hostedWorld(name: String, address: String, loginModulus: String? = null, js5
     links = mapOf("Documentation" to "docs/index.html"),
     loginModulus = SiteTheme.publicModulus(loginModulus),
     js5Modulus = SiteTheme.publicModulus(js5Modulus),
+    lobby = lobby,
 )
 
 val defaultWorlds: List<WorldEntry>
@@ -105,6 +107,7 @@ val defaultWorlds: List<WorldEntry>
                 Settings[SiteTheme.LOGIN_MODULUS, ""],
                 Settings[SiteTheme.JS5_MODULUS, ""],
                 Settings["world.id", 1],
+                Settings[SiteTheme.LOCAL_LOBBY, false],
             ),
         )
     } else {

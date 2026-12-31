@@ -125,4 +125,15 @@ class SiteThemeTest {
         assertEquals(js5, world.js5Modulus)
         assertNull(hostedWorld("Example", "example.invalid:43594", "bad", null).loginModulus)
     }
+
+    @Test
+    fun `hosted lobby is opt-in and its metadata is published`(@TempDir directory: File) {
+        val config = File(directory, "game.properties")
+        config.writeText("web.site.local.lobby=true\n")
+        assertEquals("true", SiteTheme.localSettings(config)[SiteTheme.LOCAL_LOBBY])
+        assertTrue(hostedWorld("Example", "example.invalid:43594", lobby = true).lobby)
+        assertFalse(hostedWorld("Example", "example.invalid:43594").lobby)
+        config.writeText("web.site.local.lobby=invalid\n")
+        assertNull(SiteTheme.localSettings(config)[SiteTheme.LOCAL_LOBBY])
+    }
 }

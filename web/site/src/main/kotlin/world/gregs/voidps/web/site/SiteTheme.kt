@@ -13,6 +13,7 @@ enum class SiteTheme(val setting: String) {
     companion object {
         const val SETTING = "web.site.theme"
         const val LOCAL_WORLD = "web.site.local.world"
+        const val LOCAL_LOBBY = "web.site.local.lobby"
         const val LOCAL_NAME = "web.site.local.name"
         const val LOCAL_ADDRESS = "web.site.local.address"
         const val LOGIN_MODULUS = "security.game.modulus"
@@ -52,6 +53,7 @@ enum class SiteTheme(val setting: String) {
                     }
                 }
                 props.getProperty(LOCAL_WORLD)?.trim()?.toBooleanStrictOrNull()?.let { put(LOCAL_WORLD, it.toString()) }
+                props.getProperty(LOCAL_LOBBY)?.trim()?.toBooleanStrictOrNull()?.let { put(LOCAL_LOBBY, it.toString()) }
                 props.getProperty("world.id")?.trim()?.toIntOrNull()?.takeIf { it > 0 }?.let { put("world.id", it.toString()) }
                 for (key in listOf(LOGIN_MODULUS, JS5_MODULUS)) {
                     publicModulus(props.getProperty(key))?.let { put(key, it) }
