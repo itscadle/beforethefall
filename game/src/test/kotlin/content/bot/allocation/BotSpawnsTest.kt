@@ -6,10 +6,16 @@ import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import world.gregs.voidps.engine.data.definition.AnimationDefinitions
 import world.gregs.voidps.engine.data.definition.AreaDefinition
 import world.gregs.voidps.engine.data.definition.Areas
+import world.gregs.voidps.engine.data.definition.GraphicDefinitions
+import world.gregs.voidps.engine.data.definition.ItemDefinitions
+import world.gregs.voidps.engine.data.definition.NPCDefinitions
+import world.gregs.voidps.engine.data.definition.ObjectDefinitions
 import world.gregs.voidps.engine.data.definition.Rows
 import world.gregs.voidps.engine.data.definition.Tables
+import world.gregs.voidps.engine.data.definition.VariableDefinitions
 import world.gregs.voidps.engine.entity.character.player.skill.Skill
 import world.gregs.voidps.type.area.Rectangle
 import java.io.File
@@ -64,6 +70,12 @@ class BotSpawnsTest {
     fun setup() {
         val areas = listOf("lumbridge", "varrock").associateWith { AreaDefinition(it, Rectangle(0, 0, 10, 10)) }
         Areas.set(areas)
+        AnimationDefinitions.set(emptyArray(), emptyMap())
+        GraphicDefinitions.set(emptyArray(), emptyMap())
+        ItemDefinitions.set(emptyArray(), emptyMap())
+        NPCDefinitions.set(emptyArray(), emptyMap())
+        ObjectDefinitions.set(emptyArray(), emptyMap())
+        VariableDefinitions.set(emptyMap())
     }
 
     @AfterEach
@@ -72,6 +84,12 @@ class BotSpawnsTest {
         Tables.clear()
         Rows.clear()
         Areas.clear()
+        AnimationDefinitions.clear()
+        GraphicDefinitions.clear()
+        ItemDefinitions.clear()
+        NPCDefinitions.clear()
+        ObjectDefinitions.clear()
+        VariableDefinitions.clear()
     }
 
     private fun load(body: String, exists: (String) -> Boolean = { it in activities }): BotSpawns {
