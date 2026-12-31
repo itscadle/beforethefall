@@ -4,6 +4,7 @@ import com.github.michaelbull.logging.InlineLogger
 import content.entity.combat.Bonus
 import content.entity.player.combat.special.specialAttack
 import content.entity.player.equip.Equipment
+import content.skill.magic.book.ancient.IceSpells
 import content.skill.magic.spell.spell
 import content.skill.melee.weapon.Weapon
 import content.skill.melee.weapon.weapon
@@ -184,13 +185,17 @@ fun Character.hit(
     } else if (this is NPC) {
         CombatApi.attack(this, CombatAttack(target, actualDamage, offensiveType, weapon, spell, special, delay))
     }
+    val graphic = if (this is Player && offensiveType == "magic") IceSpells.impactGraphic(this, target, actualDamage, spell) else null
+    val secondaryHits = if (this is Player && offensiveType == "magic") IceSpells.secondaryHits(this, target, actualDamage, spell) else emptyList()
     if (target is NPC) {
         target.queue("hit", if (delay == 0) 0 else CLIENT_TICKS.toTicks(delay) + 1) {
-            target.directHit(this@hit, actualDamage, offensiveType, weapon, spell, special)
+            target.directHit(this@hit, actualDamage, offensiveType, weapon, spell, special, impactGraphic = graphic)
+            IceSpells.hitSecondaries(this@hit, secondaryHits, offensiveType, weapon, spell)
         }
     } else if (target is Player) {
         target.strongQueue("hit", if (delay == 0) 0 else CLIENT_TICKS.toTicks(delay) + 1) {
-            target.directHit(this@hit, actualDamage, offensiveType, weapon, spell, special)
+            target.directHit(this@hit, actualDamage, offensiveType, weapon, spell, special, impactGraphic = graphic)
+            IceSpells.hitSecondaries(this@hit, secondaryHits, offensiveType, weapon, spell)
         }
     }
     return actualDamage
@@ -204,15 +209,15 @@ fun Character.directHit(damage: Int, type: String = "damage", weapon: Item = Ite
 /**
  * Hits player without interrupting them
  */
-fun Character.directHit(source: Character, damage: Int, type: String = "damage", weapon: Item = Item.EMPTY, spell: String = "", special: Boolean = false, deathPrayer: Boolean = false) {
+fun Character.directHit(source: Character, damage: Int, type: String = "damage", weapon: Item = Item.EMPTY, spell: String = "", special: Boolean = false, deathPrayer: Boolean = false, impactGraphic: String? = null) {
     if (source.dead && !deathPrayer) {
         return
     }
     if (this is Player) {
         closeInterfacesForCombat()
-        CombatApi.damage(this, CombatDamage(source, type, damage, weapon, spell, special))
+        CombatApi.damage(this, CombatDamage(source, type, damage, weapon, spell, special, impactGraphic = impactGraphic))
     } else if (this is NPC) {
-        CombatApi.damage(this, CombatDamage(source, type, damage, weapon, spell, special))
+        CombatApi.damage(this, CombatDamage(source, type, damage, weapon, spell, special, impactGraphic = impactGraphic))
     }
     if (source["debug", false] || this["debug", false]) {
         val player = if (this["debug", false] && this is Player) this else source as Player

@@ -19,8 +19,8 @@ class Spells(val sounds: SoundDefinitions) : Script {
         combatDamage(handler = ::damage)
         npcCombatDamage(handler = ::damage)
 
-        combatAttack("magic") { (target, damage, type, weapon) ->
-            if (!target.inMultiCombat || damage <= 0) {
+        combatAttack("magic") { (target, damage, type, weapon, castSpell) ->
+            if (castSpell.startsWith("ice_") || !target.inMultiCombat || damage <= 0) {
                 return@combatAttack
             }
             if (spell.endsWith("_burst") || spell.endsWith("_barrage")) {
@@ -45,7 +45,7 @@ class Spells(val sounds: SoundDefinitions) : Script {
             sounds.contains("${spell}_splash") -> "${spell}_splash"
             else -> "spell_splash"
         }
-        character.gfx(if (splash) "spell_splash" else "${spell}_impact")
+        character.gfx(if (splash) "spell_splash" else it.impactGraphic ?: "${spell}_impact")
         character.sound(sound)
         it.source.sound(sound)
     }

@@ -583,6 +583,10 @@ id = 367
 [ice_barrage_impact]
 id = 369
 
+[ice_barrage_orb]
+id = 1677
+height = 0
+
 [miasmic_rush_cast]
 id = 1845
 
