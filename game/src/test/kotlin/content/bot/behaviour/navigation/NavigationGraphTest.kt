@@ -363,7 +363,7 @@ class NavigationGraphTest {
     }
 
     @Test
-    fun `Unreachable nearby nodes are excluded from starting points`() {
+    fun `A fenced starting point is excluded even when another node can be reached`() {
         val builder = NavigationGraph.Builder()
         val a = Tile(1, 1)
         val b = Tile(20, 20)
