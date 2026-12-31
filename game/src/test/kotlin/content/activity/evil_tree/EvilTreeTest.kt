@@ -383,21 +383,33 @@ internal class EvilTreeTest : WorldTest() {
         sapling("normal")
         val visitor = createPlayer(emptyTile.add(6, 6))
         World.timers.start("evil_tree")
-        tickIf(limit = 150) { Players.count { it.isBot } < 2 }
+        tickIf(limit = 150) {
+            Thread.sleep(5)
+            Players.count { it.isBot } < 2
+        }
         val first = Players.filter { it.isBot }.map { it.accountName }.toSet()
         evilTree.clear()
-        tickIf(limit = 100) { Players.any { it.isBot } }
+        tickIf(limit = 100) {
+            Thread.sleep(5)
+            Players.any { it.isBot }
+        }
 
         sapling("normal")
         World.timers.start("evil_tree")
-        tickIf(limit = 150) { Players.count { it.isBot } < 2 }
+        tickIf(limit = 150) {
+            Thread.sleep(5)
+            Players.count { it.isBot } < 2
+        }
         val second = Players.filter { it.isBot }.map { it.accountName }.toSet()
         assertEquals(2, first.size)
         assertEquals(2, second.size)
         assertTrue(first.intersect(second).isEmpty())
         assertTrue(visitor in Players)
         evilTree.clear()
-        tickIf(limit = 100) { Players.any { it.isBot } }
+        tickIf(limit = 100) {
+            Thread.sleep(5)
+            Players.any { it.isBot }
+        }
     }
 
     @Test
