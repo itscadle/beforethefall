@@ -16,6 +16,7 @@ import content.bot.behaviour.action.BotFightPlayer
 import content.bot.behaviour.action.BotGoTo
 import content.bot.behaviour.action.BotInteractObject
 import content.bot.behaviour.action.BotSpecAttack
+import content.bot.behaviour.action.BotWait
 import content.bot.behaviour.activity.BotActivity
 import content.bot.behaviour.condition.BotEnemiesNearby
 import content.bot.behaviour.condition.BotInArea
@@ -311,6 +312,45 @@ class CastleWarsBotsTest : WorldTest() {
         until(20, bots) { defender.tile !in Areas["castle_wars_saradomin_start_room"] }
         assertEquals("saradomin_cloak_castle_wars", defender.equipped(EquipSlot.Cape).id)
         until(200, bots) { defender.tile !in Areas["castle_wars_saradomin_gate"] }
+    }
+
+    @Test
+    fun `All Castle Wars roles stagger briefly before collecting bandages`() {
+        val roles = listOf("attacker", "defender", "guard", "hunter", "mage", "wall_mage", "skirmisher_north_east", "escort", "archer", "catapult", "runner")
+        for (role in roles) {
+            val activity = manager.activity("castle_wars_saradomin_$role")!!
+            val wait = activity.actions.filterIsInstance<BotWait>().single {
+                (it.condition as? BotInArea)?.id == "castle_wars_saradomin_start_room"
+            }
+            assertEquals(1, wait.ticks, role)
+            assertEquals(6, wait.maxTicks, role)
+        }
+    }
+
+    @Test
+    fun `Defender collects bandages and exits promptly after respawn`() = respawnAndResupply("saradomin", "defender")
+
+    @Test
+    fun `Guard collects bandages and exits promptly after respawn`() = respawnAndResupply("zamorak", "guard")
+
+    private fun respawnAndResupply(team: String, role: String) {
+        val enemy = if (team == "saradomin") "zamorak" else "saradomin"
+        val bots = startGame(listOf("castle_wars_${team}_$role", "castle_wars_${team}_guard", "castle_wars_${enemy}_guard", "castle_wars_${enemy}_guard"))
+        val bot = bots.first()
+        bots.drop(1).forEach { manager.remove(it.bot) }
+        val room = Areas["castle_wars_${team}_start_room"]
+        until(100, bots) { bot.tile in room }
+        bot.inventory.removeToLimit("bandages_castle_wars", 20)
+        // Use the maximum start-room wait, keeping other randomness deterministic.
+        setRandom(object : FakeRandom() {
+            override fun nextInt(from: Int, until: Int): Int = if (from == 1 && until in setOf(7, 21)) until - 1 else super.nextInt(from, until)
+        })
+        bot.levels.drain(Skill.Constitution, 1000)
+        until(20, bots) { bot.tile !in room }
+        until(22, bots) { bot.inventory.count("bandages_castle_wars") == 0 }
+        until(25, bots) { bot.tile in room }
+        assertEquals(20, bot.inventory.count("bandages_castle_wars"))
+        assertEquals(team, CastleWars.playingTeam(bot))
     }
 
     @Test
