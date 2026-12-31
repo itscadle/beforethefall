@@ -181,7 +181,7 @@ class BotCommands(
         adminCommand("clear_bots", intArg("count", optional = true), desc = "Clear all or some amount of bots", handler = ::clear)
         adminCommand("bot", stringArg("task", optional = true, autofill = manager.activityNames), desc = "Toggle yourself on/off as a bot player", handler = ::toggle)
         adminCommand("bot_info", stringArg("name", optional = true, desc = "Filter by bot name", autofill = accountDefinitions.displayNames.keys), desc = "Print bot info", handler = ::info)
-        adminCommand("combatbots", stringArg("arena", autofill = { BotSpawns.ids.filter { it.startsWith("clan_wars_") }.toSet() }), intArg("count", optional = true), desc = "Spawn combat bots for a named arena", handler = { player, args -> spawn(player, listOf(args.getOrNull(1) ?: "14", args[0])) })
+        adminCommand("combatbots", stringArg("arena", autofill = { BotSpawns.ids.filter { it.startsWith("clan_wars_") }.toSet() }), intArg("count", optional = true), desc = "Spawn combat bots for a named arena", handler = ::combatBots)
         adminCommand("bot_stress", intArg("ticks", optional = true), intArg("warmup", optional = true), desc = "Measure BotManager perf for N ticks (default 500); optional warmup ticks delay measurement.", handler = ::botStress)
     }
 
@@ -370,6 +370,17 @@ class BotCommands(
                 spawnBot(allocation)
             }
         }
+    }
+
+    /** Keep the existing named Clan Wars arena command as an alias for allocation spawning. */
+    fun combatBots(player: Player, args: List<String>) {
+        val arena = args[0]
+        val arenas = BotSpawns.ids.filter { it.startsWith("clan_wars_ffa_") }
+        if (arena !in arenas) {
+            player.message("Unknown arena '$arena'. Options: ${arenas.joinToString()}.", ChatType.Console)
+            return
+        }
+        spawn(player, listOf(args.getOrNull(1) ?: "14", arena))
     }
 
     /**
