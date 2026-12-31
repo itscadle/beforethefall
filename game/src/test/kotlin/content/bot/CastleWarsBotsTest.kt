@@ -1148,6 +1148,56 @@ class CastleWarsBotsTest : WorldTest() {
     }
 
     @Test
+    fun `Idle Saradomin defender engages a hostile participant at the gate immediately`() = idlePostIntercept("saradomin", "defender")
+
+    @Test
+    fun `Idle Zamorak defender engages a hostile participant at the gate immediately`() = idlePostIntercept("zamorak", "defender")
+
+    @Test
+    fun `Idle Saradomin guard engages a hostile participant at the post immediately`() = idlePostIntercept("saradomin", "guard")
+
+    @Test
+    fun `Idle Zamorak guard engages a hostile participant at the post immediately`() = idlePostIntercept("zamorak", "guard")
+
+    private fun idlePostIntercept(team: String, role: String) {
+        val enemyTeam = if (team == "saradomin") "zamorak" else "saradomin"
+        val roleId = "castle_wars_${team}_$role"
+        val bots = startGame(listOf(roleId, "castle_wars_${team}_guard", "castle_wars_${enemyTeam}_guard", "castle_wars_${enemyTeam}_guard"))
+        val (defender, ally, enemy) = bots
+        for (bot in bots) {
+            manager.remove(bot.bot)
+            bot["auto_retaliate"] = false
+        }
+        // Make the two adjacent participants ordinary players; their game memberships are unchanged.
+        ally.clear("bot")
+        enemy.clear("bot")
+        val blue = team == "saradomin"
+        val post = if (role == "defender") "gate" else "first_floor"
+        val position = when {
+            role == "defender" && blue -> Tile(2426, 3093)
+            role == "defender" -> Tile(2372, 3115)
+            blue -> Tile(2421, 3077, 1)
+            else -> Tile(2378, 3129, 1)
+        }
+        defender.tele(position)
+        tick(2)
+        val area = Areas["castle_wars_${team}_$post"]
+        assertTrue(defender.tile in area)
+        val world = BotGameWorld()
+        val adjacent = listOf(position.add(1, 0), position.add(-1, 0), position.add(0, 1), position.add(0, -1)).first {
+            it in area && world.canTravel(position, it.x - position.x, it.y - position.y)
+        }
+        ally.tele(adjacent)
+        manager.add(defender.bot)
+        manager.assign(defender.bot, roleId)
+        tick(2)
+        assertNull(defender.target, "An idle guard must not attack its own team")
+        enemy.tele(adjacent)
+        until(5, listOf(defender)) { defender.target != enemy }
+        assertEquals(enemy, defender.target)
+    }
+
+    @Test
     fun `Idle hunter patrols the open gate then attacks an adjacent enemy`() {
         val (bots, hunter, enemy) = patrolFixture("saradomin")
         val area = Areas["castle_wars_saradomin_door_front"]
