@@ -309,6 +309,7 @@ abstract class WorldTest : KoinTest {
             properties["quests.requirements.skipMissing"] = false
             properties["construction.freeBuild"] = false
             properties["grandExchange.priceLimit"] = true
+            properties["grandExchange.instantOffer"] = false // Native matching tests opt in when testing instant execution.
             properties["world.npcs.randomWalk"] = false
             properties["events.shootingStars.enabled"] = false
             properties["events.livingRockCaverns.respawnTimeMinutes"] = "-1"
