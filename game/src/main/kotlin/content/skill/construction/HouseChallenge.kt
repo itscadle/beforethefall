@@ -36,8 +36,10 @@ class HouseChallenge : Script {
 
         huntPlayer(mode = "poh_guard") { target ->
             val owner = target.houseOwner() ?: return@huntPlayer
-            if (Settings["world.npcs.aggression", true] && owner.accountName == get<String>("house_owner") &&
-                owner.get("house_challenge_mode", false) && target.get("house_dungeon", false)
+            if (Settings["world.npcs.aggression", true] &&
+                owner.accountName == get<String>("house_owner") &&
+                owner.get("house_challenge_mode", false) &&
+                target.get("house_dungeon", false)
             ) {
                 interactPlayer(target, "Attack")
             }
