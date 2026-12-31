@@ -2,6 +2,7 @@ package content.bot.behaviour.action
 
 import content.bot.behaviour.condition.Condition
 import net.pearx.kasechange.toPascalCase
+import world.gregs.voidps.engine.client.update.view.Viewport
 import world.gregs.voidps.engine.entity.character.player.skill.Skill
 
 sealed class ActionParser {
@@ -505,4 +506,8 @@ sealed class ActionParser {
             "poh_hosting" to PohHostingParser,
         )
     }
+}
+
+private fun radiusCheck(radius: Int) {
+    require(radius <= Viewport.VIEW_RADIUS) { "Radius cannot exceed ${Viewport.VIEW_RADIUS} tiles." }
 }
