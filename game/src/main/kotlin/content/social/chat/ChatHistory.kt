@@ -63,6 +63,18 @@ object ChatHistory {
         append(account(player.accountName).sent, entry(player, type, text))
     }
 
+    /** Sent chat from a remote world is available for moderation, not as unseen report context. */
+    fun add(account: String, type: String, text: String) {
+        append(account(account).sent, Entry(System.currentTimeMillis(), sequence++, type, account, account, text))
+    }
+
+    /** Record only the direct private line actually delivered to this local recipient. */
+    fun remotePrivate(speaker: String, speakerName: String, recipient: Player, text: String) {
+        val entry = Entry(System.currentTimeMillis(), sequence++, "private", speaker, speakerName, text, recipient.name)
+        append(account(speaker).sent, entry)
+        append(account(recipient.accountName).privateMessages, speaker, entry)
+    }
+
     /** Record the sender once, even for a bot with no network client. */
     fun publicMessage(player: Player, text: String): Entry {
         val entry = entry(player, "public", text)

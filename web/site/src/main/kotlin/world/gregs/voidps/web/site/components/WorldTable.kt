@@ -83,8 +83,8 @@ private fun loadWorlds(path: String = "./web/site/src/main/resources/static/worl
 }
 
 /** A hosted site advertises only its own world; the distributed static directory is unchanged. */
-fun hostedWorld(name: String, address: String, loginModulus: String? = null, js5Modulus: String? = null): WorldEntry = WorldEntry(
-    number = 1,
+fun hostedWorld(name: String, address: String, loginModulus: String? = null, js5Modulus: String? = null, worldNumber: Int = 1): WorldEntry = WorldEntry(
+    number = worldNumber,
     region = "Hosted world",
     mode = "Normal",
     name = name,
@@ -104,6 +104,7 @@ val defaultWorlds: List<WorldEntry>
                 Settings[SiteTheme.LOCAL_ADDRESS, "localhost:43594"],
                 Settings[SiteTheme.LOGIN_MODULUS, ""],
                 Settings[SiteTheme.JS5_MODULUS, ""],
+                Settings["world.id", 1],
             ),
         )
     } else {

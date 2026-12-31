@@ -18,6 +18,7 @@ import world.gregs.voidps.cache.definition.decoder.ItemDecoder
 import world.gregs.voidps.cache.definition.decoder.NPCDecoder
 import world.gregs.voidps.engine.data.Settings
 import world.gregs.voidps.engine.data.Storage
+import world.gregs.voidps.engine.data.Worlds
 import world.gregs.voidps.engine.data.configFiles
 import world.gregs.voidps.engine.data.definition.ItemDefinitions
 import world.gregs.voidps.engine.data.definition.NPCDefinitions
@@ -49,6 +50,7 @@ class WebServer(
     cache: Cache,
     apiKey: String? = null,
     accounts: AccountService? = null,
+    worlds: Worlds = Worlds.Single,
 ) {
     private val embeddedServer = embeddedServer(CIO, port = port) {
         install(WebSockets.Plugin) {
@@ -76,7 +78,7 @@ class WebServer(
                 proxy(serverAddress, serverPort, limits)
                 webclient(webclient)
             }
-            api(storage, questDefinitions, cache, accounts)
+            api(storage, questDefinitions, cache, accounts, worlds)
         }
     }
 

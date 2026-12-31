@@ -1,6 +1,8 @@
 import com.github.michaelbull.logging.InlineLogger
 import content.entity.obj.ObjectTeleports
 import kotlinx.coroutines.CancellationException
+import content.social.trade.exchange.GrandExchange
+import content.social.trade.exchange.SharedGrandExchange
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -73,6 +75,17 @@ object Main {
             exitProcess(1)
         }
 
+        // Other worlds, before the web server as accounts can't be changed until this world has joined
+        val worlds: Worlds = get()
+        try {
+            (get<GrandExchange>() as? SharedGrandExchange)?.let { worlds.exchange()?.start(it) }
+            worlds.start()
+        } catch (ex: Exception) {
+            logger.error(ex) { "Error joining other worlds." }
+            server.stop()
+            exitProcess(1)
+        }
+
         // Web server
         val site = startOptionalWebsite(Settings["web.server.enabled", false]) {
             webServer(port, cache)
@@ -81,7 +94,7 @@ object Main {
         // Login server
         val decoders = decoders(get<Huffman>())
         val accountLoader: PlayerAccountLoader = get()
-        val loginServer = LoginServer.load(settings, decoders, accountLoader)
+        val loginServer = LoginServer.load(settings, decoders, accountLoader, worlds.loginAttempts())
         val registrationServer = RegistrationServer.load(settings, accountLoader)
 
         // Game world
@@ -220,7 +233,16 @@ object Main {
         } else {
             logger.warn { "No webclient file found at path: $path; webclient disabled." }
             null
-        val webServer = WebServer(webclient, webPort, address, port, get<Storage>(), get<QuestDefinitions>(), cache, apiKey, accounts)
+        }
+        val apiKey = if (Settings["web.api.enabled", false]) Settings["web.api.token", ""] else null
+        if (apiKey != null && apiKey.length < MIN_API_KEY_LENGTH) {
+            logger.error { "web.api.token must be at least $MIN_API_KEY_LENGTH characters when web.api.enabled is true." }
+            return null
+        }
+        val accounts = apiKey?.let { accountService() }
+        val webPort = Settings["web.server.port"].toInt()
+        val address = "localhost"
+        val webServer = WebServer(webclient, webPort, address, port, get<Storage>(), get<QuestDefinitions>(), cache, apiKey, accounts, get())
         val scope = CoroutineScope(Dispatchers.IO)
         return scope.launch {
             startOptionalWebsite(true) {
@@ -235,6 +257,6 @@ object Main {
     private fun accountService(): AccountService {
         val limit = Settings["web.api.registration.maxPerIP", 3]
         val minutes = Settings["web.api.registration.windowMinutes", 60L]
-        return AccountService(get(), get(), get(), get(), RegistrationLimiter(limit, minutes * 60_000L))
+        return AccountService(get(), get(), get(), get(), RegistrationLimiter(limit, minutes * 60_000L), get())
     }
 }

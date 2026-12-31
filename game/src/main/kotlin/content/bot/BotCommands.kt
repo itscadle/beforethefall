@@ -28,6 +28,7 @@ import world.gregs.voidps.engine.client.variable.start
 import world.gregs.voidps.engine.data.AccountManager
 import world.gregs.voidps.engine.data.SaveQueue
 import world.gregs.voidps.engine.data.Settings
+import world.gregs.voidps.engine.data.Worlds
 import world.gregs.voidps.engine.data.definition.AccountDefinitions
 import world.gregs.voidps.engine.data.definition.Areas
 import world.gregs.voidps.engine.data.definition.EnumDefinitions
@@ -64,6 +65,7 @@ class BotCommands(
     val accounts: AccountManager,
     private val saveQueue: SaveQueue,
     private val accountDefinitions: AccountDefinitions,
+    private val worlds: Worlds,
 ) : Script {
 
     val bots = mutableListOf<Player>()
@@ -574,8 +576,11 @@ class BotCommands(
             counter++
             val name = (if (allocation.config.saved) pickSavedBot() else null) ?: pickBotName()
             val tile = Areas[allocation.config.spawnAreas.random(random)].random()
-            val saved = if (allocation.config.saved) saveQueue.loadBot(name)?.toPlayer() else null
-            val player = saved ?: Player(tile = tile, accountName = name)
+            val saved = if (allocation.config.saved) saveQueue.loadBot(worlds.botAccount(name))?.toPlayer() else null
+            val player = saved ?: Player(tile = tile, accountName = worlds.botAccount(name))
+            if (player.name != name) {
+                player["display_name"] = name
+            }
             val bot = player.initBot()
             bot.allocation = allocation.id
             player["bot_allocation"] = allocation.id
@@ -648,13 +653,16 @@ class BotCommands(
         if (chance <= 0 || random.nextInt(100) >= chance) {
             return null
         }
+        val prefix = worlds.botAccount("")
         val name = saveQueue.savedBotNames()
-            .filter { isBotName(it) && Players.findByAccount(it) == null && it !in loading }
+            .filter { it.startsWith(prefix) && Players.findByAccount(it) == null }
+            .map { it.removePrefix(prefix) }
+            .filter { isBotName(it) && it !in loading }
             .randomOrNull(random) ?: return null
         loading.add(name)
         // Stop the same name being picked randomly
-        val prefix = Settings["bots.namePrefix", ""].trim('"')
-        names.removeIf { "$prefix$it".equals(name, ignoreCase = true) }
+        val namePrefix = Settings["bots.namePrefix", ""].trim('"')
+        names.removeIf { "$namePrefix$it".equals(name, ignoreCase = true) }
         return name
     }
 
@@ -689,7 +697,7 @@ class BotCommands(
         if (Settings["bots.numberedNames", false]) return "Bot $counter"
         val prefix = Settings["bots.namePrefix", ""].trim('"')
         val length = 12 - prefix.length
-        val short = names.filter { it.length < length }
+        val short = names.filter { it.length < length && !(worlds.shared && accountDefinitions.get("$prefix$it") != null) }
         val selected = short.randomOrNull(random) ?: names.removeAt(random.nextInt(names.size))
         names.remove(selected)
         return "$prefix$selected"

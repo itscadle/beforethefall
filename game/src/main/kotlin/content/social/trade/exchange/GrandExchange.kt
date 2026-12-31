@@ -27,7 +27,6 @@ import world.gregs.voidps.engine.timer.epochMilliseconds
 import world.gregs.voidps.engine.timer.toTicks
 import world.gregs.voidps.network.login.protocol.encode.grandExchange
 import world.gregs.voidps.type.random
-import java.util.*
 import java.util.concurrent.TimeUnit
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -48,17 +47,18 @@ import kotlin.math.floor
  * There are [BuyLimits] on number of items that can be purchased within a 4-hour period.
  *
  */
-class GrandExchange(
+open class GrandExchange(
     val offers: OpenOffers,
     val history: ExchangeHistory,
     private val claims: MutableMap<Int, Claim> = mutableMapOf(),
     private val accounts: AccountDefinitions,
     private val storage: Storage,
+    private val loaded: Boolean = true,
 ) : Runnable {
 
-    private val limits = BuyLimits()
+    protected val limits = BuyLimits()
 
-    private data class PendingOffer(val account: String, val offer: ExchangeOffer)
+    protected data class PendingOffer(val account: String, val offer: ExchangeOffer)
 
     private val pending = mutableListOf<PendingOffer>()
 
@@ -69,9 +69,14 @@ class GrandExchange(
     private val logger = InlineLogger()
 
     /**
+     * Whether offers can be made, check before taking what's offered from a player
+     */
+    open fun ready(): Boolean = true
+
+    /**
      * Add an offer to sell an item starting next tick
      */
-    fun sell(player: Player, item: Item, price: Int): ExchangeOffer {
+    open fun sell(player: Player, item: Item, price: Int): ExchangeOffer {
         val id = offers.id()
         val offer = ExchangeOffer(id, item.id, item.amount, price, OfferState.PendingSell)
         offers.add(offer)
@@ -83,7 +88,7 @@ class GrandExchange(
     /**
      * Add an offer to buy an item starting next tick
      */
-    fun buy(player: Player, item: Item, price: Int): ExchangeOffer {
+    open fun buy(player: Player, item: Item, price: Int): ExchangeOffer {
         val id = offers.id()
         val offer = ExchangeOffer(id, item.id, item.amount, price, OfferState.PendingBuy)
         offers.add(offer)
@@ -95,7 +100,7 @@ class GrandExchange(
     /**
      * Cancel an offer starting next tick
      */
-    fun cancel(player: Player, slot: Int) {
+    open fun cancel(player: Player, slot: Int) {
         cancellations.add(Cancellation(player.accountName, slot))
     }
 
@@ -103,7 +108,7 @@ class GrandExchange(
      * Check for [claims] that were exchanged while the [player] was offline
      * Update existing [offers] with a new [OpenOffer.lastActive]
      */
-    fun login(player: Player) {
+    open fun login(player: Player) {
         val now = epochMilliseconds()
         var claimed = false
         for (slot in 0 until 6) {
@@ -133,20 +138,13 @@ class GrandExchange(
 
     override fun run() {
         for ((account, index) in cancellations) {
-            val player = Players.find(accounts.getByAccount(account)?.displayName ?: "") ?: continue
+            val player = online(account) ?: continue
             val offer = player.offers[index]
             if (offer.isEmpty()) {
                 continue
             }
             offers.remove(offer)
-            if (offer.state.cancelled) {
-                continue
-            }
-            offer.cancel()
-            val remaining = offer.amount - offer.completed
-            if (claim(player, offer, offer.item, offer.price, offer.price, remaining, !offer.sell)) {
-                refresh(player, index)
-            }
+            refund(player, index)
         }
         cancellations.clear()
         for (offer in pending) {
@@ -162,7 +160,36 @@ class GrandExchange(
         }
     }
 
-    fun save() {
+    /**
+     * Ends an offer, returning what wasn't traded
+     * @return false if there wasn't anywhere to put it
+     */
+    protected fun refund(player: Player, index: Int): Boolean {
+        val offer = player.offers[index]
+        if (offer.state.cancelled) {
+            return true
+        }
+        val state = offer.state
+        offer.cancel()
+        val remaining = offer.amount - offer.completed
+        if (!claim(player, offer, offer.item, offer.price, offer.price, remaining, !offer.sell)) {
+            // Restore the offer so it can be aborted again later
+            offer.state = state
+            return false
+        }
+        refresh(player, index)
+        return true
+    }
+
+    /**
+     * Whether an open [offer] can still be matched
+     */
+    open fun active(offer: ExchangeOffer): Boolean = offers.active(offer)
+
+    open fun save() {
+        if (!loaded) {
+            return
+        }
         var start = System.currentTimeMillis()
         storage.savePriceHistory(history.history)
         logger.info { "Saved ${history.history.size} item ${"history".plural(history.history.size)} in ${System.currentTimeMillis() - start}ms" }
@@ -174,8 +201,12 @@ class GrandExchange(
         logger.info { "Saved ${offers.size} open ${"offer".plural(offers.size)} in ${System.currentTimeMillis() - start}ms" }
     }
 
-    private fun process(pending: PendingOffer) {
+    protected fun process(pending: PendingOffer) {
         val offer = pending.offer
+        if (offer.state.cancelled) {
+            // Aborted before it was ever opened, it has already been refunded
+            return
+        }
         if (offer.sell) {
             while (offer.completed < offer.amount) {
                 // Find the highest buyer
@@ -186,7 +217,10 @@ class GrandExchange(
                     val marketPrice = history.marketPrice(offer.item)
                     val instantPrice = marketPrice - (marketPrice * percent).toInt()
                     if (offer.price <= instantPrice) {
-                        exchange(offer, pending.account, offer.price, mutableListOf(OpenOffer(remaining = offer.amount, lastActive = 0)))
+                        if (exchange(offer, pending.account, offer.price, mutableListOf(OpenOffer(remaining = offer.amount - offer.completed, lastActive = 0)))) {
+                            continue
+                        }
+                        offers.sell(pending.account, offer)
                         break
                     }
                 }
@@ -205,7 +239,10 @@ class GrandExchange(
                     val marketPrice = history.marketPrice(offer.item)
                     val instantPrice = marketPrice + (marketPrice * percent).toInt()
                     if (offer.price >= instantPrice) {
-                        exchange(offer, pending.account, offer.price, mutableListOf(OpenOffer(remaining = offer.amount, lastActive = 0)))
+                        if (exchange(offer, pending.account, offer.price, mutableListOf(OpenOffer(remaining = offer.amount - offer.completed, lastActive = 0)))) {
+                            continue
+                        }
+                        offers.buy(pending.account, offer)
                         break
                     }
                 }
@@ -215,12 +252,13 @@ class GrandExchange(
                 }
             }
         }
-        val definition = accounts.getByAccount(pending.account) ?: return
-        val player = Players.find(definition.displayName) ?: return
+        val player = online(pending.account) ?: return
         for (i in 0 until 6) {
             refresh(player, i)
         }
     }
+
+    private fun online(account: String): Player? = Players.findByAccount(accounts.getByAccount(account)?.accountName ?: return null)
 
     fun refresh(player: Player, index: Int) {
         player.sendInventory("collection_box_$index")
@@ -231,7 +269,7 @@ class GrandExchange(
             return
         }
         val price = history.marketPrice(offer.item)
-        if (!Settings["grandExchange.priceLimit", true] && offer.state.open && !offers.active(offer)) {
+        if (!Settings["grandExchange.priceLimit", true] && offer.state.open && !active(offer)) {
             // Use timer for inactive offers
             player.addVarbit("grand_exchange_ranges", "slot_$index")
         } else if (Settings["grandExchange.priceLimit", true] && offer.state.open && offer.price !in ceil(price * 0.95).toInt()..ceil(price * 1.05).toInt()) {
@@ -249,7 +287,12 @@ class GrandExchange(
      * Exchange item(s) between a new [offer] and an existing [openOffers]
      */
     private fun exchange(offer: ExchangeOffer, account: String, traderPrice: Int, openOffers: MutableList<OpenOffer>): Boolean {
-        val open = weightedSample(openOffers)
+        // Buyers who've reached their buy limit can't trade, so don't let them block other offers at the same price
+        val candidates = if (offer.sell) openOffers.filter { open -> open.account.isEmpty() || limits.limit(open.account, offer.item).let { it == -1 || it > 0 } } else openOffers
+        if (candidates.isEmpty()) {
+            return false
+        }
+        val open = weightedSample(candidates)
         // if offer has more or same as other
         val required = offer.amount - offer.completed
         val available = open.remaining
@@ -262,8 +305,10 @@ class GrandExchange(
                 return false
             }
         }
-        // Update existing offer
-        claim(offer.id, account, offer.item, traded, traderPrice, offer.price, offer.sell)
+        // Update existing offer, if it can't be collected leave it open untouched rather than trading
+        if (!claim(offer.id, account, offer.item, traded, traderPrice, offer.price, offer.sell, queueOnFailure = false)) {
+            return false
+        }
         // Update open offer and remove if complete
         open.remaining -= traded
         if (open.remaining == 0) {
@@ -279,27 +324,63 @@ class GrandExchange(
     }
 
     /**
+     * Queue a pending claim, merging with any existing claim for the same offer so multiple fills aren't lost.
+     * Fills at different prices are combined using the (rounded) weighted average price.
+     */
+    private fun addClaim(id: Int, traded: Int, price: Int) {
+        val existing = claims[id]
+        if (existing == null) {
+            claims[id] = Claim(traded, price)
+            return
+        }
+        val amount = existing.amount.toLong() + traded
+        val total = existing.price.toLong() * existing.amount + price.toLong() * traded
+        claims[id] = Claim(amount.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), ((total + amount / 2) / amount).toInt())
+    }
+
+    /**
      * Update offer and collect items if [account] is online, otherwise queue in [claims] for their next login
      */
-    private fun claim(id: Int, account: String, item: String, traded: Int, price: Int, otherPrice: Int, sell: Boolean) {
-        val definition = accounts.getByAccount(account)
-        val player = Players.find(definition?.displayName ?: "")
+    protected open fun claim(id: Int, account: String, item: String, traded: Int, price: Int, otherPrice: Int, sell: Boolean, queueOnFailure: Boolean = true): Boolean {
+        if (account.isEmpty()) {
+            // Synthetic instant-offer counterparty has nothing to claim
+            return true
+        }
+        val player = online(account)
         val slot = player?.offers?.indexOfFirst { it.id == id } ?: -1
         val offer = player?.offers?.getOrNull(slot)
         if (offer == null) {
             // Queue offer to be claimed next time they log in
-            claims[id] = Claim(traded, price)
-            return
+            addClaim(id, traded, price)
+            return true
+        }
+        if (!fill(player, slot, traded, price, otherPrice)) {
+            if (queueOnFailure) {
+                addClaim(id, traded, price)
+            }
+            return false
+        }
+        return true
+    }
+
+    /**
+     * Collect items traded with a [player]'s offer
+     * @return false if there wasn't anywhere to put them
+     */
+    protected fun fill(player: Player, slot: Int, traded: Int, price: Int, otherPrice: Int): Boolean {
+        val offer = player.offers[slot]
+        // Progress is only recorded once the claim succeeds so that a queued claim isn't counted twice when it's
+        // applied on login.
+        if (!claim(player, offer, offer.item, price, otherPrice, traded, offer.sell)) {
+            return false
         }
         offer.completed += traded
         if (offer.completed == offer.amount) {
             offer.cancel()
         }
-        // Claim offer if player is online
-        if (claim(player, offer, item, price, otherPrice, traded, sell)) {
-            offer.coins += price * traded
-            refresh(player, slot)
-        }
+        offer.coins += price * traded
+        refresh(player, slot)
+        return true
     }
 
     /**
@@ -329,7 +410,6 @@ class GrandExchange(
         }
         if (inv.transaction.failed) {
             logger.warn { "Failed to claim GE exchange: ${player.name} $slot $offer $traded $price $coins $sell" }
-            claims[offer.id] = Claim(traded, price)
             return false
         }
         if (player.menu != "grand_exchange" && !player.hasClock("grand_exchange_message_cooldown")) {
@@ -345,24 +425,22 @@ class GrandExchange(
      */
     private fun weightedSample(offers: List<OpenOffer>): OpenOffer {
         if (offers.isEmpty()) {
-            throw IllegalArgumentException("TreeMap must not be empty")
+            throw IllegalArgumentException("Offers must not be empty")
         }
-        val cumulativeMap = TreeMap<Long, OpenOffer>()
+        if (offers.size == 1) {
+            return offers.first()
+        }
+        val cumulative = LongArray(offers.size)
         var totalWeight = 0L
         val now = epochMilliseconds()
-        for (offer in offers) {
-            val age = now - offer.lastActive
-            totalWeight += age
-            cumulativeMap[totalWeight] = offer
-        }
-
-        if (totalWeight <= 0) {
-            throw IllegalStateException("Sampling failed due to invalid cumulative map")
+        for ((index, offer) in offers.withIndex()) {
+            // Minimum weight of one so offers placed this millisecond (or with a clock skew) can still be picked
+            totalWeight += (now - offer.lastActive).coerceAtLeast(1)
+            cumulative[index] = totalWeight
         }
         val randomValue = random.nextLong(totalWeight)
-        val entry = cumulativeMap.ceilingEntry(randomValue)
-            ?: throw IllegalStateException("Sampling failed due to invalid cumulative map")
-        return entry.value
+        val index = cumulative.indexOfFirst { it > randomValue }
+        return offers[if (index == -1) offers.lastIndex else index]
     }
 
     companion object {

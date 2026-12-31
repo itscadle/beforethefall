@@ -52,6 +52,7 @@ enum class SiteTheme(val setting: String) {
                     }
                 }
                 props.getProperty(LOCAL_WORLD)?.trim()?.toBooleanStrictOrNull()?.let { put(LOCAL_WORLD, it.toString()) }
+                props.getProperty("world.id")?.trim()?.toIntOrNull()?.takeIf { it > 0 }?.let { put("world.id", it.toString()) }
                 for (key in listOf(LOGIN_MODULUS, JS5_MODULUS)) {
                     publicModulus(props.getProperty(key))?.let { put(key, it) }
                 }

@@ -113,12 +113,14 @@ class SiteThemeTest {
         val login = "b" + "0".repeat(254) + "1"
         val js5 = "c" + "0".repeat(254) + "3"
         val config = File(directory, "game.properties")
-        config.writeText("security.game.modulus=$login\nsecurity.file.modulus=$js5\nsecurity.game.private=never-export\nsecurity.file.private=never-export\n")
+        config.writeText("world.id=16\nsecurity.game.modulus=$login\nsecurity.file.modulus=$js5\nsecurity.game.private=never-export\nsecurity.file.private=never-export\n")
         val options = SiteTheme.localSettings(config)
+        assertEquals("16", options["world.id"])
         assertEquals(login, options[SiteTheme.LOGIN_MODULUS])
         assertEquals(js5, options[SiteTheme.JS5_MODULUS])
         assertFalse(options.values.contains("never-export"))
-        val world = hostedWorld("Example", "example.invalid:43594", login, js5)
+        val world = hostedWorld("Example", "example.invalid:43594", login, js5, worldNumber = 16)
+        assertEquals(16, world.number)
         assertEquals(login, world.loginModulus)
         assertEquals(js5, world.js5Modulus)
         assertNull(hostedWorld("Example", "example.invalid:43594", "bad", null).loginModulus)

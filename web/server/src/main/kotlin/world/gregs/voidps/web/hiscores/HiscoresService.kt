@@ -4,6 +4,7 @@ import world.gregs.voidps.engine.data.PlayerSave
 import world.gregs.voidps.engine.data.RecentEvent
 import world.gregs.voidps.engine.data.Settings
 import world.gregs.voidps.engine.data.Storage
+import world.gregs.voidps.engine.data.Worlds
 import world.gregs.voidps.engine.data.definition.BossEncounters
 import world.gregs.voidps.engine.data.definition.NPCDefinitions
 import world.gregs.voidps.engine.data.definition.QuestDefinitions
@@ -73,7 +74,7 @@ class HiscoresService(
 
     private fun rank(loaded: List<PlayerSave>): Rankings {
         val now = Instant.now().epochSecond
-        val allAccounts = orderOverall(loaded.map { it.slim() })
+        val allAccounts = orderOverall(loaded.filterNot { Worlds.isBotAccount(it.name) }.map { it.slim() })
         val accounts = allAccounts.filter { it.eligibleForHiscores(now) }
         val overall = accounts.mapIndexed { index, save -> save to index + 1 }
         val skills = Skill.all.associateWith { skill ->

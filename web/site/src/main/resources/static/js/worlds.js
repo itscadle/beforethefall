@@ -205,7 +205,7 @@ window.voidWorldClientConfig = function (number) {
     var world = worlds.find(function (entry) { return entry.number === number; });
     var base = world ? voidWebBase(world.web) : null;
     if (!base) return null;
-    var config = { url: base.replace(/^http/i, 'ws') + '/proxy' };
+    var config = { url: base.replace(/^http/i, 'ws') + '/proxy', 'client.world': world.number };
     if (world.loginModulus || world.js5Modulus) {
       config.loginModulus = world.loginModulus;
       config.js5Modulus = world.js5Modulus;
