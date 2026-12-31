@@ -80,7 +80,8 @@ object Ammo {
             player.message("That was your last one!")
         }
 
-        if (random > 1.0 - dropChance && !player.isStandIn && (botsDropAmmo || !player.castleWarsBot()) && !Collisions.check(target.tile.x, target.tile.y, target.tile.level, CollisionFlag.FLOOR)) {            FloorItems.add(target.tile, ammo, required, revealTicks = 100, disappearTicks = 200, owner = player)
+        if (random > 1.0 - dropChance && !player.isStandIn && (botsDropAmmo || !player.castleWarsBot()) && !Collisions.check(target.tile.x, target.tile.y, target.tile.level, CollisionFlag.FLOOR)) {
+            FloorItems.add(target.tile, ammo, required, revealTicks = 100, disappearTicks = 200, owner = player)
         }
     }
 
