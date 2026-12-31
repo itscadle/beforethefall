@@ -234,7 +234,10 @@ actions = [
     # The tinderbox in the start room burns barricades when there's no explosive potion left, there's only one so few bots go for it
     { floor_item = { option = "Take", id = "tinderbox", radius = 10, if = { all = [{ boldness = { percent = 10 } }, { area = { id = "castle_wars_${team}_start_room" } }, { floor_item_nearby = { id = "tinderbox", radius = 10 } }, { not = { inventory = [{ id = "tinderbox" }] } }] }, success = { inventory = [{ id = "tinderbox" }] } } },
     { go_to = { area = "castle_wars_${team}_supplies", if = { area = { id = "castle_wars_${team}_start_room" } } } },
-    { object = { option = "Take-5", id = "castle_wars_counter_potions_*", radius = 12, if = { area = { id = "castle_wars_${team}_supplies" } }, success = { inventory = [{ id = "explosive_potion" }] } } },
+    # Carry one climbing rope, leaving two spaces for the weapon and shield when retrieving a flag.
+    { object = { option = "Take-1", id = "castle_wars_counter_rope_*", radius = 12, if = { all = [{ area = { id = "castle_wars_${team}_supplies" } }, { inventory = [{ id = "empty", min = 3 }] }] }, success = { inventory = [{ id = "climbing_rope" }] } } },
+    { object = { option = "Take-5", id = "castle_wars_counter_potions_*", radius = 12, if = { all = [{ area = { id = "castle_wars_${team}_supplies" } }, { inventory = [{ id = "empty", min = 7 }] }] }, success = { inventory = [{ id = "explosive_potion" }] } } },
+    { object = { option = "Take-1", id = "castle_wars_counter_potions_*", radius = 12, if = { all = [{ area = { id = "castle_wars_${team}_supplies" } }, { inventory = [{ id = "empty", min = 3 }] }] }, success = { any = [{ inventory = [{ id = "explosive_potion", min = 5 }] }, { inventory = [{ id = "empty", max = 2 }] }] } } },
     { go_to = { area = "castle_wars_battlefield_${lane}", spread = true, if = { area = { id = "castle_wars_${team}_supplies" } } } },
     { object = { option = "Take", id = "castle_wars_${team}_banner", radius = 15, if = { object_nearby = { id = "castle_wars_${team}_banner", radius = 15 } }, success = { any = [{ variable = { id = "castle_wars_${team}_flag", equals = "safe", default = "safe" } }, { equipment = { weapon = { id = "${team}_flag" } } }] } } },
     # Their own flag picked up outside the castle is returned once carried back inside

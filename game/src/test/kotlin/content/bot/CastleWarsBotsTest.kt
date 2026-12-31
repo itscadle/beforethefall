@@ -1219,29 +1219,49 @@ class CastleWarsBotsTest : WorldTest() {
     }
 
     @Test
-    fun `Zamorak hunter can invade over a placed Saradomin rope after patrol`() = patrolRope("saradomin", true)
+    fun `Zamorak hunter can invade over a placed Saradomin rope after patrol`() = patrolRope("saradomin", true, collect = true)
 
     @Test
-    fun `Saradomin hunter can invade over a placed Zamorak rope after patrol`() = patrolRope("zamorak", true)
+    fun `Saradomin hunter can invade over a placed Zamorak rope after patrol`() = patrolRope("zamorak", true, collect = true)
 
     @Test
     fun `Hunter without a rope finishes a bounded patrol and can resume it`() = patrolRope("saradomin", false)
 
-    private fun patrolRope(enemyTeam: String, placed: Boolean) {
+    @Test
+    fun `Zamorak hunter collects a rope and ties it to Saradomin battlements before climbing`() = patrolRope("saradomin", false, collect = true)
+
+    @Test
+    fun `Saradomin hunter collects a rope and ties it to Zamorak battlements before climbing`() = patrolRope("zamorak", false, collect = true)
+
+    @Test
+    fun `Hunter carrying a flag does not divert to tie a rope`() = patrolRope("saradomin", false, collect = true, carryFlag = true)
+
+    private fun patrolRope(enemyTeam: String, placed: Boolean, collect: Boolean = false, carryFlag: Boolean = false) {
         val (bots, hunter, enemy) = patrolFixture(enemyTeam)
         val blue = enemyTeam == "saradomin"
         val outside = if (blue) Tile(2413, 3080) else Tile(2386, 3127)
         val rotation = if (blue) 2 else 0
+        val wall = if (placed || collect) createObject("castle_wars_battlements_${enemyTeam}_climbable", outside, ObjectShape.WALL_STRAIGHT, rotation) else null
         if (placed) {
-            val wall = createObject("castle_wars_battlements_${enemyTeam}_climbable", outside, ObjectShape.WALL_STRAIGHT, rotation)
             enemy.tele(outside)
             tick(2)
             enemy.inventory.add("climbing_rope")
-            enemy.itemOnObject(wall, enemy.inventory.indexOf("climbing_rope"))
+            enemy.itemOnObject(wall!!, enemy.inventory.indexOf("climbing_rope"))
             tick(5)
             assertTrue(GameObjects.findLayerOrNull(outside, ObjectLayer.WALL_DECORATION, "castle_wars_battlements_rope") != null)
             enemy.tele(if (blue) Tile(2428, 3077, 1) else Tile(2372, 3130, 1))
             tick(2)
+        }
+        if (collect) {
+            val role = hunter.bot.pinned!!
+            manager.add(hunter.bot)
+            manager.assign(hunter.bot, role)
+            until(180, bots) { hunter.inventory.count("climbing_rope") != 1 }
+            val team = hunter["castle_wars_team", ""]
+            until(100, bots) { hunter.tile in Areas["castle_wars_${team}_supplies"] }
+            assertEquals(1, hunter.inventory.count("climbing_rope"))
+            assertTrue(hunter.inventory.spaces >= 2)
+            manager.remove(hunter.bot)
         }
         val position = if (blue) Tile(2420, 3092) else Tile(2379, 3116)
         hunter.tele(position)
@@ -1261,6 +1281,14 @@ class CastleWarsBotsTest : WorldTest() {
         val index = activity.actions.indexOfFirst { it is BotCastleWarsPatrol }
         val frame = BehaviourFrame(activity, index = index)
         val world = BotGameWorld()
+        if (carryFlag) {
+            assertTrue(CastleWarsFlag.takeFlag(hunter, enemyTeam))
+            frame.start(hunter.bot, world)
+            assertEquals(BehaviourState.Success, frame.state)
+            assertEquals(1, hunter.inventory.count("climbing_rope"))
+            assertNull(GameObjects.findLayerOrNull(outside, ObjectLayer.WALL_DECORATION, "castle_wars_battlements_rope"))
+            return
+        }
         frame.start(hunter.bot, world)
         assertEquals(BehaviourState.Running, frame.state)
         repeat(49) {
@@ -1268,9 +1296,10 @@ class CastleWarsBotsTest : WorldTest() {
             tick()
             assertEquals(BehaviourState.Running, frame.state)
         }
-        if (placed) {
-            val landing = ropeLanding(GameObjects.findLayer(outside, ObjectLayer.WALL_DECORATION, "castle_wars_battlements_rope"))
+        if (placed || collect) {
+            val landing = outside.addX(if (blue) 1 else -1)
             assertNotEquals(landing, hunter.tile, "No rope invasion before 50 uninterrupted patrol ticks")
+            if (!placed) assertNull(GameObjects.findLayerOrNull(outside, ObjectLayer.WALL_DECORATION, "castle_wars_battlements_rope"))
             var crossed = false
             repeat(22) {
                 if (frame.state == BehaviourState.Running) frame.update(hunter.bot, world)
@@ -1278,6 +1307,8 @@ class CastleWarsBotsTest : WorldTest() {
                 crossed = crossed || hunter.tile == landing
             }
             assertTrue(crossed, describe(bots))
+            assertTrue(GameObjects.findLayerOrNull(outside, ObjectLayer.WALL_DECORATION, "castle_wars_battlements_rope") != null)
+            assertEquals(if (placed) 1 else 0, hunter.inventory.count("climbing_rope"), "An existing rope must be reused without consuming a second one")
         } else {
             repeat(22) {
                 if (frame.state == BehaviourState.Running) frame.update(hunter.bot, world)
