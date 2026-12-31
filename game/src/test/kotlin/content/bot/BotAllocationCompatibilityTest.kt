@@ -58,7 +58,11 @@ class BotAllocationCompatibilityTest : WorldTest() {
             }
             assertEquals(0, BotCommands.requested("poh_hosting_yanille"))
             assertTrue(commands.counter >= oldCounter + 3)
+            assertEquals(3, commands.manager.bots.count { it.allocation == "poh_hosting_yanille" })
+            assertEquals(0, commands.manager.bots.count { it.allocation == "world" })
             Settings.load(mapOf("bots.count" to "2", "bots.spawnSeconds" to "1"))
+            assertEquals(2, BotSpawns.get("world").count)
+            assertEquals(1, BotSpawns.get("world").spawnSeconds)
             World.timers.start("bot_allocations")
             repeat(60) {
                 if (commands.manager.bots.count { it.allocation == "world" } < 2) {
