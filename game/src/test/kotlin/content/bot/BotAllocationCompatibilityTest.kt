@@ -5,6 +5,8 @@ import content.bot.allocation.BotSpawns
 import content.bot.allocation.BotWeightedSpawn
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
+import world.gregs.voidps.engine.data.Settings
+import world.gregs.voidps.engine.entity.World
 
 class BotAllocationCompatibilityTest : WorldTest() {
     @Test
@@ -39,5 +41,38 @@ class BotAllocationCompatibilityTest : WorldTest() {
             BotCommands.cancelRequests()
         }
         assertEquals(0, BotCommands.requested("barbarian_assault"))
+    }
+
+    @Test
+    fun `Dedicated bots do not consume the configured general world population`() {
+        val commands = scripts.filterIsInstance<BotCommands>().single()
+        Settings.load(mapOf("bots.count" to "0", "bots.spawnSeconds" to "1"))
+        val oldCounter = commands.counter
+        BotCommands.request("barbarian_assault", 3)
+        try {
+            repeat(60) {
+                if (BotCommands.requested("barbarian_assault") > 0) {
+                    tick()
+                    Thread.sleep(5)
+                }
+            }
+            assertEquals(0, BotCommands.requested("barbarian_assault"))
+            assertTrue(commands.counter >= oldCounter + 3)
+            Settings.load(mapOf("bots.count" to "2", "bots.spawnSeconds" to "1"))
+            World.timers.start("bot_allocations")
+            repeat(60) {
+                if (commands.manager.bots.count { it.allocation == "world" } < 2) {
+                    tick()
+                    Thread.sleep(5)
+                }
+            }
+            assertEquals(2, commands.manager.bots.count { it.allocation == "world" })
+        } finally {
+            BotCommands.cancelRequests()
+            for (bot in commands.manager.bots.toList()) {
+                commands.manager.remove(bot)
+            }
+            Settings.load(mapOf("bots.count" to "0"))
+        }
     }
 }
