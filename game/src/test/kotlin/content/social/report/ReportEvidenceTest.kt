@@ -14,11 +14,31 @@ import world.gregs.voidps.network.client.instruction.QuickChatPublic
 import world.gregs.voidps.network.client.instruction.ReportAbuse
 import world.gregs.voidps.type.Tile
 import java.io.File
+import java.time.Instant
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 internal class ReportEvidenceTest : WorldTest() {
+
+    @Test
+    fun `Report timestamps display selected zone with correct DST and preserve UTC fallback`() {
+        val previous = Settings["storage.reports.timeZone", "UTC"]
+        val winter = ChatHistory.Entry(Instant.parse("2026-01-10T12:34:56Z").toEpochMilli(), 1, "public", "speaker", "Speaker", "hello")
+        val summer = winter.copy(time = Instant.parse("2026-07-10T12:34:56Z").toEpochMilli())
+        try {
+            Settings.load(mapOf("storage.reports.timeZone" to "America/New_York"))
+            assertEquals("[2026-01-10 07:34:56 -05:00] public: Speaker: hello", winter.format(ChatHistory.evidenceFormatter()))
+            assertEquals("[2026-07-10 08:34:56 -04:00] public: Speaker: hello", summer.format(ChatHistory.evidenceFormatter()))
+            for (zone in listOf("UTC", "Not/AZone")) {
+                Settings.load(mapOf("storage.reports.timeZone" to zone))
+                assertEquals("[2026-01-10 12:34:56 Z] public: Speaker: hello", winter.format(ChatHistory.evidenceFormatter()))
+            }
+            assertEquals("[12:34:56] public: Speaker: hello", winter.format())
+        } finally {
+            Settings.load(mapOf("storage.reports.timeZone" to previous))
+        }
+    }
 
     @Test
     fun `Report file includes witnessed public and both directions of private chat only`(@TempDir directory: File) = runTest {
@@ -62,12 +82,13 @@ internal class ReportEvidenceTest : WorldTest() {
             var fileText = ""
             while (System.nanoTime() < deadline) {
                 fileText = directory.listFiles()?.firstOrNull()?.readText().orEmpty()
-                if (fileText.contains("private inbound")) break
+                if (fileText.contains("private inbound") && fileText.trimEnd().endsWith("]")) break
                 Thread.sleep(10)
             }
-            for (line in evidence) {
-                assertTrue(fileText.contains(line), fileText)
-            }
+            assertEquals(
+                evidence.mapIndexed { index, line -> "    \"$line\"" + if (index == evidence.lastIndex) "" else "," },
+                fileText.substringAfter("evidence = [\n").substringBefore("\n]").lines(),
+            )
             assertFalse(fileText.contains("must not leak"), fileText)
         } finally {
             Settings.load(mapOf("storage.disabled" to "true", "storage.reports.path" to "reports/"))

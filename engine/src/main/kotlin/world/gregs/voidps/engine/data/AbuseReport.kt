@@ -42,3 +42,11 @@ internal fun String.reportTomlText(): String = buildString {
         }
     }
 }
+
+/** Format report evidence as a readable TOML array, preserving each original entry. */
+internal fun List<String>.reportTomlArray(): String {
+    if (isEmpty()) {
+        return "[]"
+    }
+    return joinToString(separator = ",\n", prefix = "[\n", postfix = "\n]") { "    \"${it.reportTomlText()}\"" }
+}

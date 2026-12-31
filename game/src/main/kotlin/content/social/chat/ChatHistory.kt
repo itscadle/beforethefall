@@ -1,8 +1,11 @@
 package content.social.chat
 
+import world.gregs.voidps.engine.data.Settings
 import world.gregs.voidps.engine.entity.character.player.Player
 import world.gregs.voidps.engine.entity.character.player.name
+import java.time.DateTimeException
 import java.time.Instant
+import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.TimeUnit
@@ -21,9 +24,9 @@ object ChatHistory {
         val text: String,
         val recipientName: String? = null,
     ) {
-        fun format(): String {
+        fun format(formatter: DateTimeFormatter = FORMAT): String {
             val names = if (recipientName == null) speakerName else "$speakerName -> $recipientName"
-            return "[" + FORMAT.format(Instant.ofEpochMilli(time)) + "] $type: $names: $text"
+            return "[" + formatter.format(Instant.ofEpochMilli(time)) + "] $type: $names: $text"
         }
     }
 
@@ -38,6 +41,17 @@ object ChatHistory {
     private const val MAX_PEERS = 128
     private val MAX_AGE = TimeUnit.MINUTES.toMillis(5)
     private val FORMAT = DateTimeFormatter.ofPattern("HH:mm:ss").withZone(ZoneOffset.UTC)
+    private val EVIDENCE_FORMAT = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss XXX")
+
+    internal fun evidenceFormatter(): DateTimeFormatter {
+        val zone = try {
+            ZoneId.of(Settings["storage.reports.timeZone", "UTC"])
+        } catch (_: DateTimeException) {
+            ZoneOffset.UTC
+        }
+        return EVIDENCE_FORMAT.withZone(zone)
+    }
+
     private val history = mutableMapOf<String, History>()
     private var sequence = 0L
 
@@ -95,7 +109,8 @@ object ChatHistory {
             trim(it)
             it.toList()
         }.orEmpty()
-        return (participants + context + direct).sortedBy { it.sequence }.map { it.format() }
+        val formatter = evidenceFormatter()
+        return (participants + context + direct).sortedBy { it.sequence }.map { it.format(formatter) }
     }
 
     fun clear(account: String) {

@@ -71,7 +71,7 @@ class SafeStorage(
                 appendLine("mute = ${report.mute}")
                 appendLine("suggestion = \"${report.suggestion.reportTomlText()}\"")
                 appendLine("time = ${report.time}")
-                appendLine("evidence = [${report.evidence.joinToString(", ") { "\"${it.reportTomlText()}\"" }}]")
+                appendLine("evidence = ${report.evidence.reportTomlArray()}")
             },
         )
     }

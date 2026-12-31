@@ -9,6 +9,7 @@ import world.gregs.voidps.engine.data.Settings
 import world.gregs.voidps.engine.data.Storage
 import world.gregs.voidps.engine.data.config.AccountDefinition
 import world.gregs.voidps.engine.data.exchange.*
+import world.gregs.voidps.engine.data.reportTomlArray
 import world.gregs.voidps.engine.data.reportTomlText
 import world.gregs.voidps.engine.entity.character.player.chat.clan.Clan
 import world.gregs.voidps.engine.entity.character.player.chat.clan.ClanRank
@@ -108,7 +109,7 @@ class FileStorage(
             writePair("mute", report.mute)
             writePair("suggestion", report.suggestion.reportTomlText())
             writePair("time", report.time)
-            writePair("evidence", report.evidence.map { it.reportTomlText() })
+            write("evidence = ${report.evidence.reportTomlArray()}\n")
         }
     }
 
