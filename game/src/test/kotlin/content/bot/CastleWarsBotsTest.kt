@@ -48,6 +48,7 @@ import world.gregs.voidps.engine.data.definition.EnumDefinitions
 import world.gregs.voidps.engine.data.definition.MapDefinitions
 import world.gregs.voidps.engine.data.definition.Rows
 import world.gregs.voidps.engine.entity.character.move.running
+import world.gregs.voidps.engine.entity.character.mode.EmptyMode
 import world.gregs.voidps.engine.entity.character.move.tele
 import world.gregs.voidps.engine.entity.character.npc.NPC
 import world.gregs.voidps.engine.entity.character.npc.NPCs
@@ -1252,7 +1253,7 @@ class CastleWarsBotsTest : WorldTest() {
      */
     private fun settle(bot: Player, bots: List<Player>) {
         tick(2)
-        until(100, bots) { bot.contains("go_to_spreading") }
+        until(100, bots) { bot.contains("go_to_spreading") || bot.mode != EmptyMode || bot.steps.isNotEmpty() }
     }
 
     private fun until(limit: Int, bots: List<Player>, block: () -> Boolean) {
