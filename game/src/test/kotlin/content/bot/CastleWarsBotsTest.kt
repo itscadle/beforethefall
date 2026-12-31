@@ -81,6 +81,7 @@ import world.gregs.voidps.engine.inv.inventory
 import world.gregs.voidps.engine.inv.remove
 import world.gregs.voidps.engine.inv.removeToLimit
 import world.gregs.voidps.network.client.Instruction
+import world.gregs.voidps.network.client.instruction.InteractInterfaceObject
 import world.gregs.voidps.network.client.instruction.InteractObject
 import world.gregs.voidps.network.login.protocol.visual.update.player.EquipSlot
 import world.gregs.voidps.type.Tile
@@ -1280,7 +1281,25 @@ class CastleWarsBotsTest : WorldTest() {
         val activity = manager.activity("castle_wars_${hunter["castle_wars_team", ""]}_hunter")!!
         val index = activity.actions.indexOfFirst { it is BotCastleWarsPatrol }
         val frame = BehaviourFrame(activity, index = index)
-        val world = BotGameWorld()
+        val tied = mutableListOf<Tile>()
+        val climbed = mutableListOf<Tile>()
+        val nativeWorld = BotGameWorld()
+        val world = object : BotWorld by nativeWorld {
+            override fun execute(player: Player, instruction: Instruction): Boolean {
+                val accepted = nativeWorld.execute(player, instruction)
+                if (accepted && instruction is InteractInterfaceObject) {
+                    val tile = Tile(instruction.x, instruction.y, player.tile.level)
+                    assertEquals(instruction.objectId, GameObjects.findLayer(tile, ObjectLayer.WALL, "castle_wars_battlements_${enemyTeam}_climbable").intId)
+                    tied.add(tile)
+                }
+                if (accepted && instruction is InteractObject) {
+                    val tile = Tile(instruction.x, instruction.y, player.tile.level)
+                    assertEquals(instruction.objectId, GameObjects.findLayer(tile, ObjectLayer.WALL_DECORATION, "castle_wars_battlements_rope").intId)
+                    climbed.add(tile)
+                }
+                return accepted
+            }
+        }
         if (carryFlag) {
             assertTrue(CastleWarsFlag.takeFlag(hunter, enemyTeam))
             frame.start(hunter.bot, world)
@@ -1297,17 +1316,26 @@ class CastleWarsBotsTest : WorldTest() {
             assertEquals(BehaviourState.Running, frame.state)
         }
         if (placed || collect) {
-            val landing = outside.addX(if (blue) 1 else -1)
-            assertNotEquals(landing, hunter.tile, "No rope invasion before 50 uninterrupted patrol ticks")
-            if (!placed) assertNull(GameObjects.findLayerOrNull(outside, ObjectLayer.WALL_DECORATION, "castle_wars_battlements_rope"))
+            assertTrue(climbed.isEmpty(), "No rope invasion before 50 uninterrupted patrol ticks")
+            assertTrue(tied.isEmpty(), "No rope tying before 50 uninterrupted patrol ticks")
             var crossed = false
             repeat(22) {
                 if (frame.state == BehaviourState.Running) frame.update(hunter.bot, world)
                 tick()
+                val landing = climbed.lastOrNull()?.let {
+                    ropeLanding(GameObjects.findLayer(it, ObjectLayer.WALL_DECORATION, "castle_wars_battlements_rope"))
+                }
                 crossed = crossed || hunter.tile == landing
             }
             assertTrue(crossed, describe(bots))
-            assertTrue(GameObjects.findLayerOrNull(outside, ObjectLayer.WALL_DECORATION, "castle_wars_battlements_rope") != null)
+            val ropeTile = climbed.single()
+            if (placed) {
+                assertEquals(outside, ropeTile)
+                assertTrue(tied.isEmpty(), "Use the existing rope even if a closer untied wall is available")
+            } else {
+                assertEquals(ropeTile, tied.single(), "Climb the exact enemy wall to which the hunter tied its rope")
+            }
+            assertTrue(GameObjects.findLayerOrNull(ropeTile, ObjectLayer.WALL, "castle_wars_battlements_${enemyTeam}_climbable_with_rope") != null)
             assertEquals(if (placed) 1 else 0, hunter.inventory.count("climbing_rope"), "An existing rope must be reused without consuming a second one")
         } else {
             repeat(22) {
