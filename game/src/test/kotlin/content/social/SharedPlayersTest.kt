@@ -46,7 +46,7 @@ internal class SharedPlayersTest : WorldTest() {
     fun `Friends on other worlds are told when a player logs in, changes status and logs out`() {
         val (_, remote) = remote("remote", friends = mapOf("player" to ClanRank.Friend))
         val (player, _) = createClient("player")
-        verify { remote.sendFriendsList(match { it.single().name == "player" && it.single().world == 16 }) }
+        verify { remote.sendFriendsList(match { it.single().name == "player" && it.single().world == 1 }) }
 
         player.instructions.trySend(FriendAdd("remote"))
         tick()

@@ -72,7 +72,7 @@ internal class LobbyTest : WorldTest() {
         assertNotNull(Lobby.find("idler"))
         verify {
             client.sendFriendsList(match { it.single().name == "idler" && it.single().worldName == "Lobby" })
-            idlerClient.sendFriendsList(match { it.single().name == "player" && it.single().worldName == "World 16" })
+            idlerClient.sendFriendsList(match { it.single().name == "player" && it.single().worldName == "World 1" })
         }
 
         leave(idlerClient)
@@ -415,7 +415,7 @@ internal class LobbyTest : WorldTest() {
         idler.send(LobbyWorldListRefresh(42))
         tick()
 
-        verify { client.sendWorldList(match { it.single().players == 1 }, 42) }
+        verify { client.sendWorldList(match { it.single().id == 1 && it.single().players == 1 }, 42) }
     }
 
     private suspend fun joinLobby(name: String, setup: (PlayerSave) -> PlayerSave = { it }): Pair<Player, Client> {

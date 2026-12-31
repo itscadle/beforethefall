@@ -110,7 +110,7 @@ internal class IgnoreTest : WorldTest() {
         tick()
 
         verify {
-            client.sendFriendsList(listOf(Friend("player", "", world = 16, worldName = "World 16")))
+            client.sendFriendsList(listOf(Friend("player", "", world = 1, worldName = "World 1")))
         }
         assertTrue(player.ignores.isEmpty())
     }

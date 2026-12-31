@@ -129,7 +129,7 @@ internal class PunishmentsTest : WorldTest() {
 
         assertEquals(4, punishments(worlds).punish(moderator, "offender", Punishment.Mute, 5, Rule.Scamming))
 
-        verify(exactly = 1) { worlds.send("punish", "16", "1", "offender", "Mute", "5", "${Rule.Scamming.id}", "moderator", world = 2) }
+        verify(exactly = 1) { worlds.send("punish", "1", "1", "offender", "Mute", "5", "${Rule.Scamming.id}", "moderator", world = 2) }
         assertNull(get<Storage>().load("offender")!!.variables["muted_until"])
     }
 
@@ -292,7 +292,7 @@ internal class PunishmentsTest : WorldTest() {
     private fun worlds(): Worlds {
         val worlds: Worlds = mockk(relaxed = true)
         every { worlds.receive(any(), any()) } answers { received[firstArg()] = secondArg() }
-        every { worlds.list() } returns listOf(WorldListing(2, 0), WorldListing(16, 0))
+        every { worlds.list() } returns listOf(WorldListing(2, 0), WorldListing(1, 0))
         return worlds
     }
 

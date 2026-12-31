@@ -84,10 +84,10 @@ open class Settings {
         private val logger = InlineLogger()
 
         val world: Int
-            get() = this["world.id", 16]
+            get() = this["world.id", 1]
 
         val worldName: String
-            get() = this["world.name", "World 16"]
+            get() = this["world.name", "World $world"]
 
         fun load(fileName: String = PROPERTY_FILE_NAME): Properties {
             val file = File("./$fileName")
