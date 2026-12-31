@@ -25,7 +25,6 @@ import content.bot.behaviour.loadout.LoadoutDefinitions
 import content.bot.behaviour.setup.Resolver
 import content.entity.combat.Target
 import content.entity.combat.attacker
-import content.entity.combat.Target
 import content.entity.combat.attackers
 import content.entity.combat.hit.directHit
 import content.entity.combat.target
