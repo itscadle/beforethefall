@@ -34,15 +34,7 @@ class ClanChat(
 
     init {
         playerSpawn {
-            val current = get("clan_chat", "")
-            if (current.isNotEmpty()) {
-                joinClan(this, accountDefinitions.clanByAccount(current)?.ownerDisplayName ?: "")
-            } else if (contains("new_player") && !isBot) {
-                val default = Settings["world.start.clanChat", ""]
-                if (default.isNotEmpty()) {
-                    joinClan(this, default)
-                }
-            }
+            rejoinOrDefault(this, allowLegacyNewPlayer = true)
             linkOwnClan(this)
         }
 
@@ -51,13 +43,7 @@ class ClanChat(
             chatType = "clan"
             linkOwnClan(this)
             if (Settings["world.lobby.rejoinClan", false]) {
-                val current = get("clan_chat", "")
-                if (current.isNotEmpty()) {
-                    val owner = accountDefinitions.clanByAccount(current)?.ownerDisplayName
-                    if (owner != null) {
-                        joinClan(this, owner)
-                    }
-                }
+                rejoinOrDefault(this)
             }
         }
 
@@ -95,6 +81,8 @@ class ClanChat(
         }
 
         instruction<ClanChatJoin> { player ->
+            // An explicit join or leave always overrides the automatic first-login choice.
+            player.clear("default_clan_pending")
             if (name.isBlank()) {
                 FriendsList.leaveClan(player, false)
                 return@instruction
@@ -116,6 +104,19 @@ class ClanChat(
                 val target = findOnline(name) ?: return@instruction
                 updateMembers(target, clan, rank)
             }
+        }
+    }
+
+    private fun rejoinOrDefault(player: Player, allowLegacyNewPlayer: Boolean = false) {
+        val pending = player["default_clan_pending", false]
+        player.clear("default_clan_pending")
+        val current = player["clan_chat", ""]
+        if (current.isNotEmpty()) {
+            val owner = accountDefinitions.clanByAccount(current)?.ownerDisplayName
+            if (owner != null || allowLegacyNewPlayer) joinClan(player, owner ?: "")
+        } else if (!player.isBot && (pending || allowLegacyNewPlayer && player.contains("new_player"))) {
+            val default = Settings["world.start.clanChat", ""]
+            if (default.isNotBlank()) joinClan(player, default)
         }
     }
 

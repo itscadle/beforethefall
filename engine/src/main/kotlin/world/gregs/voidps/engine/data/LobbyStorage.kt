@@ -108,6 +108,6 @@ class LobbyStorage(
 
     private companion object {
         private const val RETRY_DELAY_MS = 1000L
-        private val variables = listOf("public_status", "private_status", "trade_status", "clan_chat", "clan_name", "loot_share", "last_login_day", "last_login_address")
+        private val variables = listOf("public_status", "private_status", "trade_status", "clan_chat", "default_clan_pending", "clan_name", "loot_share", "last_login_day", "last_login_address")
     }
 }

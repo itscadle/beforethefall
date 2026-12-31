@@ -10,6 +10,10 @@ default = ""
 persist = true
 default = ""
 
+[default_clan_pending]
+format = "boolean"
+persist = true
+
 [clan_join_rank]
 format = "string"
 persist = true

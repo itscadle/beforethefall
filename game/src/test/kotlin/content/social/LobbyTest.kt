@@ -151,6 +151,104 @@ internal class LobbyTest : WorldTest() {
     }
 
     @Test
+    fun `Registered account joins its default clan once and respects a later leave`() = runBlocking<Unit> {
+        Settings.load(mapOf("world.start.clanChat" to "owner", "world.lobby.rejoinClan" to "true"))
+        val owner = createPlayer(name = "owner")
+        owner.ownClan?.name = "channel"
+        val account = "firstjoin@example.invalid"
+        val (newPlayer, client) = joinLobby(account) { save ->
+            assertEquals(true, save.variables["default_clan_pending"])
+            save
+        }
+        assertEquals(owner.ownClan, newPlayer.clan)
+        val storage = get<Storage>()
+        assertEquals("owner", storage.load(account)!!.variables["clan_chat"])
+        assertNull(storage.load(account)!!.variables["default_clan_pending"])
+        newPlayer.send(ClanChatJoin(""))
+        tick()
+        leave(client)
+        get<LobbyStorage>().await(account)
+        assertNull(storage.load(account)!!.variables["clan_chat"])
+        val nextClient: Client = mockk(relaxed = true)
+        every { nextClient.onDisconnecting(any()) } answers { left[nextClient] = firstArg() }
+        assertNotNull(get<PlayerAccountLoader>().loadLobby(nextClient, account, "hash"))
+        assertNull(Lobby.findByAccount(account)!!.clan)
+        leave(nextClient)
+    }
+
+    @Test
+    fun `Default clan joins on first world spawn if lobby rejoin is disabled`() = runBlocking<Unit> {
+        Settings.load(mapOf("world.start.clanChat" to "owner", "world.lobby.rejoinClan" to "false"))
+        val owner = createPlayer(name = "owner")
+        owner.ownClan?.name = "channel"
+        val (newPlayer, client) = joinLobby("pending")
+        assertNull(newPlayer.clan)
+        val saved = get<Storage>().load("pending")!!
+        assertEquals(true, saved.variables["default_clan_pending"])
+        leave(client)
+        val worldPlayer = createPlayer(name = "world_first") { it["default_clan_pending"] = saved.variables["default_clan_pending"] as Boolean }
+        assertEquals(owner.ownClan, worldPlayer.clan)
+        assertFalse(worldPlayer["default_clan_pending", false])
+    }
+
+    @Test
+    fun `Existing accounts and explicit clan choices are not forced into the default channel`() = runBlocking<Unit> {
+        Settings.load(mapOf("world.start.clanChat" to "owner", "world.lobby.rejoinClan" to "true"))
+        val owner = createPlayer(name = "owner")
+        owner.ownClan?.name = "channel"
+        val (existing, client) = joinLobby("existing") { it.copy(variables = it.variables - "default_clan_pending") }
+        assertNull(existing.clan)
+        leave(client)
+        Settings.load(mapOf("world.lobby.rejoinClan" to "false"))
+        val (pending, pendingClient) = joinLobby("pending_leave")
+        pending.send(ClanChatJoin(""))
+        tick()
+        leave(pendingClient)
+        get<LobbyStorage>().await("pending_leave")
+        assertNull(get<Storage>().load("pending_leave")!!.variables["default_clan_pending"])
+    }
+
+    @Test
+    fun `Player selected clans override the one time default and persist across lobby sessions`() = runBlocking<Unit> {
+        Settings.load(mapOf("world.start.clanChat" to "owner", "world.lobby.rejoinClan" to "true"))
+        val owner = createPlayer(name = "owner")
+        owner.ownClan?.name = "default"
+        val other = createPlayer(name = "other")
+        other.ownClan?.name = "alternative"
+        val account = "choiceclan"
+        val (registered, firstClient) = joinLobby(account)
+        assertEquals(owner.ownClan, registered.clan)
+        registered.send(ClanChatJoin(""))
+        registered.send(ClanChatJoin("other"))
+        tick()
+        assertEquals(other.ownClan, registered.clan)
+        leave(firstClient)
+        val storage = get<Storage>()
+        assertEquals("other", storage.load(account)!!.variables["clan_chat"])
+        assertNull(storage.load(account)!!.variables["default_clan_pending"])
+
+        suspend fun reconnect(): Pair<Player, Client> {
+            val client: Client = mockk(relaxed = true)
+            every { client.onDisconnecting(any()) } answers { left[client] = firstArg() }
+            assertNotNull(get<PlayerAccountLoader>().loadLobby(client, account, "hash"))
+            return Lobby.findByAccount(account)!! to client
+        }
+        val (returned, secondClient) = reconnect()
+        assertEquals(other.ownClan, returned.clan)
+        returned.send(ClanChatJoin(""))
+        returned.send(ClanChatJoin(account)) // Enables their own clan.
+        tick()
+        returned.send(ClanChatJoin(account)) // Joins it.
+        tick()
+        assertEquals(account, returned.clan?.owner)
+        leave(secondClient)
+        assertEquals(account, storage.load(account)!!.variables["clan_chat"])
+        val (again, thirdClient) = reconnect()
+        assertEquals(account, again.clan?.owner)
+        leave(thirdClient)
+    }
+
+    @Test
     fun `Idle lobby sends native keepalives`() = runBlocking<Unit> {
         val (_, client) = joinLobby("idler")
         tick(40)
@@ -331,7 +429,7 @@ internal class LobbyTest : WorldTest() {
         every { client.onDisconnecting(any()) } answers { left[client] = firstArg() }
         assertNotNull(loader.loadLobby(client, name, "hash"))
         get<LobbyStorage>().await(name)
-        return Lobby.find(name)!! to client
+        return Lobby.findByAccount(name)!! to client
     }
 
     private suspend fun leave(client: Client) = left.getValue(client).invoke()

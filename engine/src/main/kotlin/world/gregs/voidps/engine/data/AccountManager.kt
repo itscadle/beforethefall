@@ -65,6 +65,10 @@ class AccountManager(
      */
     fun create(name: String, passwordHash: String, displayName: String? = null): Player = Player(tile = startTile, accountName = name, passwordHash = passwordHash).apply {
         this["new_player"] = true
+        if (Settings["world.start.clanChat", ""].isNotBlank()) {
+            // Registered accounts can be saved before their first world login.
+            this["default_clan_pending"] = true
+        }
         when (tutorialMode) {
             "island" -> this["tutorial_stage"] = 0
             "unstable_foundations" -> {
