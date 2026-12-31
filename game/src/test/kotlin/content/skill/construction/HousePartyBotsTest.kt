@@ -789,6 +789,87 @@ class HousePartyBotsTest : WorldTest() {
         }
     }
 
+    @Test
+    fun `A dungeon ring fighter survives its visit deadline and returns after native death`() {
+        val host = member("rimmington", "poh_host")
+        val name = (0..200).map { "ring_respawn$it" }.first { it.hashCode().absoluteValue % 6 == 4 && it.hashCode().absoluteValue / 6 % 3 != 0 }
+        val guest = member("rimmington", "poh_guest", name)
+        try {
+            act(host)
+            act(guest)
+            val player = guest.player
+            player.clear("poh_fun_weapon")
+            player.clear("poh_death_prayer")
+            val base = assertNotNull(host.player.houseBase())
+            val zone = roomZone(base, HousePartyLayout.dungeonRing)
+            val rope = zone.toCuboid().flatMap { GameObjects.at(it) }.first { it.id == "combat_ring" && it.shape == ObjectShape.WALL_STRAIGHT }
+            player.tele(rope.tile)
+            player.objectOption(rope, "Climb-over")
+            tick(8)
+            assertEquals("combat", player["house_ring", ""])
+            val exit = assertNotNull(player.get<world.gregs.voidps.type.Tile>("house_ring_exit"))
+            player["poh_visit_until"] = 0
+            val gear = player.equipment.items.map { it.id }
+            player.levels.set(Skill.Constitution, 0)
+            tick(7)
+            assertFalse(player.dead)
+            assertEquals(exit, player.tile, "Native safe death still respawns just outside the rope.")
+            assertEquals(gear, player.equipment.items.map { it.id })
+            var returned = false
+            repeat(60) {
+                act(guest)
+                tick()
+                assertEquals(host.player, player.houseOwner(), "A ring death must not teleport a visitor out of the house.")
+                returned = returned || player["house_ring", ""] == "combat"
+            }
+            assertTrue(returned, "A recovered fighter must re-enter the ring via the native rope: tile=${player.tile}, exit=$exit, mode=${player.mode}, dead=${player.dead}, delayed=${player.delayed}, now=${GameLoop.tick}, respawn=${player["poh_ring_respawn_until", 0]}, deadline=${player["poh_visit_until", 0]}")
+        } finally {
+            ownerCleanup(guest)
+            ownerCleanup(host)
+        }
+    }
+
+    @Test
+    fun `Crowded ring combat separates stacked fighters using real mat tiles`() {
+        val host = member("rimmington", "poh_host")
+        val guests = (0..200).map { "ring_crowd$it" }.filter { it.hashCode().absoluteValue % 6 == 3 }.take(4).map { member("rimmington", "poh_guest", it) }
+        try {
+            act(host)
+            guests.forEach(::act)
+            val base = assertNotNull(host.player.houseBase())
+            val zone = roomZone(base, HousePartyLayout.groundRing)
+            val rope = zone.toCuboid().flatMap { GameObjects.at(it) }.first { it.id == "combat_ring" && it.shape == ObjectShape.WALL_STRAIGHT }
+            val crowded = rope.tile.add(rope.direction().rotate(-2))
+            guests.forEach { bot ->
+                val player = bot.player
+                player.tele(crowded)
+                player["house_ring"] = "combat"
+                player["in_pvp"] = true
+                player.options.set(1, "Attack")
+                player["poh_ring_crowded_since"] = GameLoop.tick - 5
+                player["poh_visit_until"] = GameLoop.tick + 100
+                player.clear("poh_ring_next_spread")
+                player.clear("poh_death_prayer")
+                player.clear("poh_fun_weapon")
+            }
+            val first = guests[0].player
+            val second = guests[1].player
+            first.mode = CombatMovement(first, guests[2].player)
+            second.mode = CombatMovement(second, guests[3].player)
+            act(guests[0])
+            act(guests[1])
+            val firstStand = assertNotNull(first.get<world.gregs.voidps.type.Tile>("poh_ring_spread_tile"))
+            val secondStand = assertNotNull(second.get<world.gregs.voidps.type.Tile>("poh_ring_spread_tile"))
+            assertTrue(firstStand != crowded && secondStand != crowded && firstStand != secondStand, "Stacked fighters must reserve different free mat tiles.")
+            tick(12)
+            assertTrue(first.tile != crowded && second.tile != crowded && first.tile != second.tile, "Real walking must separate the fighters.")
+        } finally {
+            guests.reversed().forEach(::ownerCleanup)
+            ownerCleanup(host)
+        }
+    }
+
+
     private fun ownerCleanup(bot: Bot) {
         bot.player.leaveHouse()
         get<BotManager>().remove(bot)

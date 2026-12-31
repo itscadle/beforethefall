@@ -4,11 +4,13 @@ import content.bot.bot
 import content.bot.chat.api.Persona
 import content.bot.isBot
 import content.entity.combat.Target
+import content.entity.combat.damageDealers
 import content.skill.construction.House.Companion.houseBase
 import content.skill.construction.House.Companion.houseOwner
 import content.skill.construction.HouseGrid.roomZone
 import content.social.ignore.ignores
 import world.gregs.voidps.engine.GameLoop
+import world.gregs.voidps.engine.Script
 import world.gregs.voidps.engine.entity.World
 import world.gregs.voidps.engine.entity.character.mode.combat.CombatMovement
 import world.gregs.voidps.engine.entity.character.player.Player
@@ -19,6 +21,23 @@ import world.gregs.voidps.engine.entity.obj.GameObject
 import world.gregs.voidps.engine.inv.inventory
 import world.gregs.voidps.network.client.instruction.ChatPublic
 import world.gregs.voidps.type.random
+
+/** Actual native misses, special attacks and deaths supply contextual combat banter. */
+class HousePartyCombatChat : Script {
+    private val combatStyles = setOf("melee", "stab", "slash", "crush", "range", "magic")
+
+    init {
+        combatDamage { (source, type, damage, _, _, special) ->
+            if (source is Player && damage <= 0 && type in combatStyles) {
+                HousePartyChat.missed(this, source, special)
+            }
+        }
+        playerDeath {
+            val killer = damageDealers.maxByOrNull { it.value }?.key as? Player ?: return@playerDeath
+            HousePartyChat.knockout(killer, this)
+        }
+    }
+}
 
 /** Hosting is a specific social context: acknowledge thanks from nearby guests, including other bots. */
 object HousePartyChat {
@@ -49,7 +68,58 @@ object HousePartyChat {
     private val compliments = listOf("nice hit", "nice one", "good hit", "well played", "that hurt lol", "oof", "decent hit mate", "you got me there", "did not see that coming")
     private val openings = listOf("gl", "good luck", "ready?", "lets see what you got", "give it your best shot", "come on then", "show me what you got", "bring it on", "let's have a fair fight")
     private val friendly = listOf("this is fun lol", "good fight so far", "you're pretty good", "not going easy on me eh", "nice gear", "close fight", "let's keep going", "this is a decent fight", "not bad at all", "still going lol", "we could be here a while", "giving me a run for my money")
-    private val cheeky = listOf("come on then", "is that all you got?", "still standing :) ", "try again mate", "not giving up that easy", "gotta do better than that", "what are you waiting for lol", "now we're talking", "bet you thought this would be easy", "i'm not done yet", "still got a chance", "nice try lol")
+    private val cheeky = listOf(
+        "is that all u got", "ur gonna have to try harder lol", "l0l nice try", "come at me then", "u call that pking?", "whats taking u so long",
+        "thought u were good", "get some practice mate", "try hitting me next time", "wake me up when u hit", "ur in for it now", "dont start crying yet",
+    )
+    private val cockyOpenings = listOf("1v1 me then", "this should be easy lol", "come on noob", "hope ur ready", "lets see those skills then", "dont run now")
+    private val cockyWinning = listOf("nearly had u there", "running out of hp eh", "go on keep trying l0l", "ur on the ropes now", "any last words?", "this is getting too easy", "not looking so confident now")
+    private val missTaunts = listOf("nice 0 l0l", "0/10 aim", "nice hit mate", "u missed lol", "hit me already", "all that for a 0?", "was that meant to hit?", "0 nice one")
+    private val specTaunts = listOf("nice spec l0l", "all that spec for a 0?", "0 spec lol", "wasted that spec didnt u", "that spec was terrible", "big spec mate")
+    private val knockouts = listOf("sit", "sit down mate", "l0l gf", "better luck next time", "ez", "next", "back for round 2?", "who's next?")
+    private val retorts = listOf("1v1 me then", "all talk lol", "come prove it", "talk is cheap mate", "u first l0l", "says you", "less typing more fighting", "nice ego", "keep dreaming", "show us how its done then")
+    private val friendlyRetorts = listOf("lol come fight then", "guess we'll find out", "gl then mate", "go on show us", "we'll see", "haha ur brave")
+    private val directTaunts = setOf(
+        "noob", "nub", "n00b", "trash", "ez", "easy", "sit", "sit down", "you suck", "u suck", "ur trash", "youre trash", "you're trash",
+        "you are trash", "u are trash", "you guys are trash", "u guys are trash", "you lot are trash", "all of you suck", "learn to pk", "learn to fight",
+        "get good", "git gud", "get gud", "1v1 me", "1v1 me then", "bad pker", "nice 0", "nice spec lol", "nice spec l0l", "you cant hit", "u cant hit", "cant hit me",
+    )
+
+    private fun pvpArea(player: Player) = player["house_ring", ""] == "combat" || player["house_dungeon_pvp", false]
+
+    internal fun isCombatTaunt(text: String): Boolean {
+        val message = normalize(text)
+        return message in directTaunts || message.removeSuffix(" lol").removeSuffix(" l0l").trim() in directTaunts
+    }
+
+    private fun groupTaunt(text: String): Boolean = normalize(text).removeSuffix(" lol").removeSuffix(" l0l") in setOf("you guys are trash", "u guys are trash", "you lot are trash", "all of you suck")
+
+    internal fun missed(player: Player, attacker: Player, special: Boolean) {
+        if (player === attacker || player.dead || attacker.dead || !member(player) || !pvpArea(player)) return
+        val persona = Persona.of(player.accountName)
+        if (persona.friendliness >= 0.45f || random.nextInt(if (special) 2 else 4) != 0) return
+        combatEvent(player, attacker, if (special) specTaunts else missTaunts)
+    }
+
+    internal fun knockout(killer: Player, victim: Player) {
+        if (killer === victim || killer.dead || !member(killer) || !pvpArea(killer)) return
+        val persona = Persona.of(killer.accountName)
+        if (random.nextFloat() > persona.chattiness) return
+        combatEvent(killer, victim, if (persona.friendliness < 0.45f) knockouts else listOf("gf", "good fight", "rematch?", "nice fight"))
+    }
+
+    private fun combatEvent(player: Player, other: Player, lines: List<String>) {
+        if (!member(player) || !pvpArea(player) || !pvpArea(other) || !near(player, other) || player.tile.zone != other.tile.zone) return
+        val host = player.houseOwner() ?: return
+        if (other.houseOwner() !== host) return
+        val tick = GameLoop.tick
+        val room = "poh_room_chat_${player.tile.zone.tile.id}"
+        if (tick < player["poh_next_talk", 0] || tick < host[room, 0]) return
+        player["poh_next_talk"] = tick + 35 + random.nextInt(45)
+        host[room] = tick + 10 + random.nextInt(8)
+        player.instructions.trySend(ChatPublic(varied(host, player, "combat", lines), 0))
+    }
+
     private val wounded = listOf("ouch lol", "this could go badly", "don't count me out yet", "getting a bit close now", "uh oh", "alright i'm in trouble", "not looking good for me", "hang on a sec lol", "this is getting tense", "you've got me worried")
     private val winning = listOf("getting close now", "how much hp you got left?", "still with me?", "not over yet", "you hanging in there?", "almost had you", "don't give up yet", "you can still turn it round")
 
@@ -69,7 +139,7 @@ object HousePartyChat {
     }
 
     private fun opponent(player: Player, host: Player): Player? {
-        if (player["house_ring", ""] != "combat" && !player["house_dungeon_pvp", false]) return null
+        if (!pvpArea(player)) return null
         val target = (player.mode as? CombatMovement)?.target as? Player ?: return null
         return target.takeIf { !it.dead && it.houseOwner() === host && near(player, it) && Target.attackable(player, it, message = false) }
     }
@@ -93,15 +163,16 @@ object HousePartyChat {
             val newOpponent = player.get<String>("poh_chat_opponent") != target.accountName
             val hp = player.levels.getPercent(Skill.Constitution)
             val otherHp = target.levels.getPercent(Skill.Constitution)
-            val previousHp = player["poh_chat_previous_hp", hp]
+            val previousHp = if (newOpponent) hp else player["poh_chat_previous_hp", hp]
             player["poh_chat_previous_hp"] = hp
             context = "combat"
             lines = when {
-                newOpponent -> openings + if (persona.friendliness < 0.35f) cheeky else friendly
+                newOpponent -> if (persona.friendliness < 0.45f) openings + cockyOpenings else openings + friendly
                 hp < 30.0 -> wounded
                 previousHp - hp >= 12.0 -> compliments
-                otherHp < 30.0 -> winning
-                persona.friendliness < 0.35f -> cheeky
+                otherHp < 30.0 -> if (persona.friendliness < 0.45f) cockyWinning else winning
+                persona.friendliness < 0.45f -> cheeky
+                persona.friendliness < 0.65f -> friendly + cheeky
                 else -> friendly
             }
             player["poh_chat_opponent"] = target.accountName
@@ -135,6 +206,7 @@ object HousePartyChat {
         val botOpening = speaker.isBot && member(speaker) && (message in setOf("gl", "good luck", "ready", "nice hit", "nice spec", "anyone going downstairs", "anyone going down", "anyone for a fight", "anyone tried the combat ring"))
         // Bot-to-bot responses are restricted to genuine openings; replies cannot start a recursive loop.
         if (speaker.isBot && !botOpening) return false
+        val groupChallenge = !speaker.isBot && !speaker.dead && pvpArea(speaker) && groupTaunt(message)
         val nearby = mutableListOf<Player>()
         Players.forEachNear(speaker.tile, 6) {
             if (it !== speaker && !it.dead && member(it) && it.houseOwner() === host && near(it, speaker)) nearby.add(it)
@@ -142,17 +214,21 @@ object HousePartyChat {
         val base = host.houseBase() ?: return false
         fun socialGuest(player: Player) = player.tile.zone == speaker.tile.zone && (player.get<GameObject>("house_seat") != null || (player.bot.role == "poh_social" && player.tile.zone == roomZone(base, HousePartyLayout.throne)))
         val socialGuests = nearby.filter(::socialGuest)
-        val target = nearby.firstOrNull { message.startsWith(normalize(it.name) + " ") || message.endsWith(" " + normalize(it.name)) }
-            ?: nearby.firstOrNull { opponent(it, host) === speaker }
+        val named = nearby.firstOrNull { message.startsWith(normalize(it.name) + " ") || message.endsWith(" " + normalize(it.name)) }
+        val target = named
+            ?: nearby.firstOrNull { opponent(it, host) === speaker || opponent(speaker, host) === it }
+            ?: nearby.filter { groupChallenge && it.tile.zone == speaker.tile.zone && opponent(it, host) != null }.minByOrNull { it.tile.distanceTo(speaker.tile) }
             ?: socialGuests.filter { it["poh_question_until", 0] > GameLoop.tick }.maxByOrNull { it["poh_question_until", 0] }
             ?: socialGuests.let { guests -> if (botOpening) guests.randomOrNull(random) else guests.minByOrNull { it.tile.distanceTo(speaker.tile) } }
             ?: nearby.filter { it.tile.zone == speaker.tile.zone && it.tile.zone == roomZone(base, HousePartyLayout.chapel) }.minByOrNull { it.tile.distanceTo(speaker.tile) }
             ?: return false
         val body = message.removePrefix(normalize(target.name) + " ").removeSuffix(" " + normalize(target.name)).trim()
         val tokens = body.split(" ")
-        val fighting = opponent(target, host) === speaker
+        val fighting = opponent(target, host) === speaker || opponent(speaker, host) === target
+        val combatChallenge = !speaker.isBot && !speaker.dead && pvpArea(speaker) && pvpArea(target) && target.tile.zone == speaker.tile.zone && (fighting || named === target || groupChallenge) && isCombatTaunt(body)
         val seated = socialGuest(target)
         val lines = when {
+            combatChallenge -> if (Persona.of(target.accountName).friendliness < 0.65f) retorts else friendlyRetorts
             fighting && body in setOf("gl", "good luck", "gl mate", "ready") -> listOf("gl to you too", "thanks mate", "let's go", "you too :) ", "good luck as well")
             fighting && body in setOf("nice hit", "nice spec", "nice", "well played", "good hit") -> listOf("ty mate", "cheers mate", "got lucky lol", "thanks :) ", "you're not bad yourself")
             fighting && body in setOf("gf", "good fight", "gg", "nice fight") -> listOf("gf mate", "good fight", "well played", "that was fun", "gf :) ")
@@ -164,14 +240,17 @@ object HousePartyChat {
         }
         val tick = GameLoop.tick
         if (botOpening && (Players.any { !it.isBot && it.houseOwner() === host && near(speaker, it) } || tick < host["poh_next_bot_reply", 0])) return true
-        if (tick < target["poh_next_reply", 0]) return true
+        if (tick < target["poh_next_reply", 0] || (combatChallenge && tick < speaker["poh_next_combat_reply", 0])) return true
+        if (combatChallenge) speaker["poh_next_combat_reply"] = tick + 20
         if (botOpening) host["poh_next_bot_reply"] = tick + 18
-        target["poh_next_reply"] = tick + 7
+        target["poh_next_reply"] = tick + if (combatChallenge) 20 else 7
         target.clear("poh_question_until")
         target["poh_next_talk"] = maxOf(target["poh_next_talk", 0], tick + 30)
         World.queue("poh_guest_reply_${target.accountName}", random.nextInt(2, 5)) {
             if (Players.findByAccount(target.accountName) === target && target.houseOwner() === host && speaker.houseOwner() === host && near(target, speaker)) {
-                target.instructions.trySend(ChatPublic(varied(host, target, "reply", lines).trim(), 0))
+                if (!combatChallenge || (!target.dead && !speaker.dead && pvpArea(target) && pvpArea(speaker) && target.tile.zone == speaker.tile.zone)) {
+                    target.instructions.trySend(ChatPublic(varied(host, target, "reply", lines).trim(), 0))
+                }
             }
         }
         return true

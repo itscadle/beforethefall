@@ -6,6 +6,7 @@ import content.bot.allocation.BotSpawns
 import content.bot.bot
 import content.bot.isBot
 import content.skill.construction.House.Companion.leaveHouse
+import world.gregs.voidps.engine.GameLoop
 import world.gregs.voidps.engine.Script
 import world.gregs.voidps.engine.data.AccountManager
 import world.gregs.voidps.engine.entity.World
@@ -62,7 +63,22 @@ class HousePartyBots : Script {
         playerDeath {
             if (isBot && bot.allocation in ALLOCATIONS) {
                 it.dropItems = false
-                clear("poh_visit_until")
+                // Ring deaths already respawn at the native rope exit. Do not turn that
+                // safe respawn into an instant house leave and portal teleport.
+                if (bot.role == "poh_guest" && get("house_ring", "") == "combat") {
+                    set("poh_visit_until", maxOf(get("poh_visit_until", 0), GameLoop.tick + 120))
+                    set("poh_ring_respawn_until", GameLoop.tick + 10)
+                    clear("poh_ring_pursuit")
+                    clear("poh_ring_spread_tile")
+                    clear("poh_ring_next_spread")
+                    clear("poh_ring_reposition_until")
+                    clear("poh_ring_crowded_since")
+                    clear("poh_ring_positioned")
+                    clear("poh_bomber_armed")
+                    clear("poh_chat_opponent")
+                } else {
+                    clear("poh_visit_until")
+                }
                 clear("poh_trap_visit")
             }
         }
