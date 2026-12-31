@@ -61,9 +61,9 @@
     var d = new Date(t);
     var D = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
     var M = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    if (range === "week") return D[d.getUTCDay()] + " " + d.getUTCDate() + " " + M[d.getUTCMonth()];
-    if (range === "month") return d.getUTCDate() + " " + M[d.getUTCMonth()];
-    return M[d.getUTCMonth()] + " " + d.getUTCFullYear();
+    if (range === "week") return D[d.getDay()] + " " + d.getDate() + " " + M[d.getMonth()];
+    if (range === "month") return d.getDate() + " " + M[d.getMonth()];
+    return M[d.getMonth()] + " " + d.getFullYear();
   }
   function mmss(sec) {
     var total = Math.round(sec);
@@ -73,7 +73,9 @@
   function shortDate(iso) {
     if (!iso) return "—";
     try {
-      return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+      var date = new Date(iso);
+      if (isNaN(date.getTime())) return "—";
+      return date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
     } catch (e) {
       return "—";
     }
@@ -81,10 +83,18 @@
   function longDateTime(iso) {
     if (!iso) return "";
     try {
-      return new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit" });
+      var date = new Date(iso);
+      if (isNaN(date.getTime())) return "";
+      return date.toLocaleString("en-GB", { day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" });
     } catch (e) {
       return "";
     }
+  }
+  // Milestones also contain counts and durations; only format absolute ISO timestamps.
+  function buildMilestone(m) {
+    if (typeof m.value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(m.value)) return m;
+    var local = longDateTime(m.value);
+    return local ? { label: m.label, value: local } : m;
   }
   function modeLabel(id) { return id ? id.charAt(0).toUpperCase() + id.slice(1) : ""; }
   function capitalize(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
@@ -103,7 +113,7 @@
   function buildXpHistory(skills, r) {
     var days = HISTORY_DAYS;
     var today = Date.now();
-    var day = 86400000;
+    // Use local calendar days, rather than fixed 24-hour intervals across DST changes.
     var config = skills.map(function (sk) {
       var windowCount = 3 + Math.floor(r() * 5);
       var windows = [];
@@ -121,7 +131,9 @@
         var active = cfg.windows.some(function (w) { return d >= w.start && d < w.end; });
         if (active && r() > 0.3) gains[cfg.name] = Math.round(cfg.rate * (0.4 + r() * 1.3));
       }
-      history.push({ t: today - (days - 1 - d) * day, gains: gains });
+      var date = new Date(today);
+      date.setDate(date.getDate() - (days - 1 - d));
+      history.push({ t: date.getTime(), gains: gains });
     }
     return history;
   }
@@ -214,7 +226,7 @@
       floors: floorsResp.items.map(window.voidFloorRow),
       floorsCleared: floorsResp.floorsCleared,
       maxFloor: floorsResp.maxFloor,
-      milestones: player.milestones,
+      milestones: player.milestones.map(buildMilestone),
     };
   }
 
