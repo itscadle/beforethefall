@@ -22,7 +22,6 @@ class Steps(
     var follow: Tile = Tile.EMPTY
     var movedFrom: Tile = Tile.EMPTY
     var last = 0
-    var blocked = false
 
     /**
      * Movement ticks in a row where a step was wanted but couldn't be taken.

@@ -78,12 +78,6 @@ object ItemDefinitions : DefinitionsDecoder<ItemDefinition> {
         loaded = false
     }
 
-    /** Charges held in the item's value rather than a player variable. */
-    fun chargeable(definition: ItemDefinition): Boolean {
-        if (definition.contains("charge")) return false
-        val charges = definition.getOrNull<Int>("charges_max") ?: definition.getOrNull<Int>("charges") ?: return false
-        return charges > 1
-    }
     override fun empty() = ItemDefinition.EMPTY
 
     fun load(paths: List<String>): ItemDefinitions {
