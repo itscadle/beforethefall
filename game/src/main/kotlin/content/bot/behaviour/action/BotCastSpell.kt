@@ -50,7 +50,7 @@ data class BotCastSpell(
 ) : BotAction {
     override fun update(bot: Bot, world: BotWorld, frame: BehaviourFrame): BehaviourState? {
         // Success first so a retreat-by-teleport (bot now outside `area`) can complete the
-        // activity even at low HP ΓÇö otherwise eat() spins forever when food is exhausted.
+        // activity even at low HP — otherwise eat() spins forever when food is exhausted.
         if (success?.check(bot.player) == true) return BehaviourState.Success
         val target = engagedTarget(bot)
         if (target != null) return handleCombat(bot, world, target)

@@ -7,7 +7,7 @@ import world.gregs.voidps.engine.entity.character.player.Player
 
 /**
  * Set [player]'s autocast to [spell] (a [book] component id, e.g. "ice_barrage" or "fire_bolt").
- * No-op when [spell] is null. Idempotent ΓÇö re-call with the same spell short-circuits.
+ * No-op when [spell] is null. Idempotent — re-call with the same spell short-circuits.
  *
  * Shared between [BotCastSpell] (per-attack autocast selection) and [BotSwitchLoadout] (autocast
  * binding when entering a magic loadout).

@@ -52,7 +52,7 @@ data class BotPray(val id: String, val condition: Condition? = null, val cooldow
             return BehaviourState.Failed(Reason.Invalid("Insufficient prayer level for '$id': need ${def.level}."))
         }
         if (!player.has(Skill.Prayer, 1)) {
-            // Out of prayer points is transient ΓÇö drink_potion will top up. Don't surface as
+            // Out of prayer points is transient — drink_potion will top up. Don't surface as
             // Failed; the reactive will retry next tick once the bot has sipped a super_restore.
             return BehaviourState.Success
         }
