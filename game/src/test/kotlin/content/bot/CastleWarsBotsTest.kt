@@ -1318,8 +1318,14 @@ class CastleWarsBotsTest : WorldTest() {
     @Test
     fun `Hunter carrying a flag does not divert to tie a rope`() = patrolRope("saradomin", false, collect = true, carryFlag = true)
 
-    private fun patrolRope(enemyTeam: String, placed: Boolean, collect: Boolean = false, carryFlag: Boolean = false) {
-        val (bots, hunter, enemy) = patrolFixture(enemyTeam)
+    @Test
+    fun `Saradomin offensive archer takes and climbs its own rope`() = patrolRope("zamorak", false, collect = true, role = "offensive_archer")
+
+    @Test
+    fun `Zamorak ice mage takes and climbs its own rope`() = patrolRope("saradomin", false, collect = true, role = "ice_mage")
+
+    private fun patrolRope(enemyTeam: String, placed: Boolean, collect: Boolean = false, carryFlag: Boolean = false, role: String = "hunter") {
+        val (bots, hunter, enemy) = patrolFixture(enemyTeam, role)
         val blue = enemyTeam == "saradomin"
         val outside = if (blue) Tile(2413, 3080) else Tile(2386, 3127)
         val rotation = if (blue) 2 else 0
@@ -1359,7 +1365,7 @@ class CastleWarsBotsTest : WorldTest() {
                 else -> super.nextInt(from, until)
             }
         })
-        val activity = manager.activity("castle_wars_${hunter["castle_wars_team", ""]}_hunter")!!
+        val activity = manager.activity("castle_wars_${hunter["castle_wars_team", ""]}_$role")!!
         val index = activity.actions.indexOfFirst { it is BotCastleWarsPatrol }
         val frame = BehaviourFrame(activity, index = index)
         val tied = mutableListOf<Tile>()
@@ -1430,9 +1436,9 @@ class CastleWarsBotsTest : WorldTest() {
         }
     }
 
-    private fun patrolFixture(enemyTeam: String): Triple<List<Player>, Player, Player> {
+    private fun patrolFixture(enemyTeam: String, role: String = "hunter"): Triple<List<Player>, Player, Player> {
         val team = if (enemyTeam == "saradomin") "zamorak" else "saradomin"
-        val bots = startGame(listOf("castle_wars_${team}_hunter", "castle_wars_${team}_guard", "castle_wars_${enemyTeam}_guard", "castle_wars_${enemyTeam}_guard"))
+        val bots = startGame(listOf("castle_wars_${team}_$role", "castle_wars_${team}_guard", "castle_wars_${enemyTeam}_guard", "castle_wars_${enemyTeam}_guard"))
         for (bot in bots) {
             manager.remove(bot.bot)
             bot["auto_retaliate"] = false
