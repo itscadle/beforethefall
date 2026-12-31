@@ -6,9 +6,6 @@ import content.entity.player.dialogue.type.choice
 import world.gregs.voidps.engine.Script
 import world.gregs.voidps.engine.client.clearCamera
 import world.gregs.voidps.engine.client.message
-import world.gregs.voidps.engine.client.moveCamera
-import world.gregs.voidps.engine.client.turnCamera
-import world.gregs.voidps.engine.entity.World
 import world.gregs.voidps.engine.entity.character.move.tele
 import world.gregs.voidps.engine.entity.character.player.Player
 import world.gregs.voidps.engine.entity.character.player.appearance
@@ -68,30 +65,16 @@ class CastleWarsViewingOrb : Script {
             flagAppearance()
             walkTrigger { stopLooking() }
         }
+        // The client already follows the hidden spectator at the selected tile.
+        // Keep that player-centred view instead of overriding it with an off-screen
+        // cinematic camera, which can displace the view after the map has loaded.
+        clearCamera()
         tele(view.tile, clearInterfaces = false)
-        updateViewCamera(view)
-    }
-
-    private fun Player.updateViewCamera(view: View, remaining: Int = 30) {
-        if (!contains("castle_wars_orb") || tile != view.tile) return
-        // Map rebuilds can reset the camera and its terrain height calculations.
-        // Wait for the existing client region-load acknowledgement before aiming.
-        if (networked && viewport?.loaded != true) {
-            if (remaining > 0) {
-                World.queue("castle_wars_orb_camera_$index", 1) {
-                    updateViewCamera(view, remaining - 1)
-                }
-            }
-            return
-        }
-        moveCamera(view.camera, view.height)
-        turnCamera(view.focus, view.focusHeight)
     }
 
     private fun Player.stopLooking() {
         val back: Tile = remove("castle_wars_orb_return") ?: return
         clear("castle_wars_orb")
-        World.clearQueue("castle_wars_orb_camera_$index")
         appearance.hidden = false
         clearTransform()
         flagAppearance()
@@ -100,19 +83,17 @@ class CastleWarsViewingOrb : Script {
         tele(back)
     }
 
-    private class View(val tile: Tile, val camera: Tile, val focus: Tile, val height: Int, val focusHeight: Int = 0)
+    private class View(val tile: Tile)
 
     companion object {
-        // Preserve the spectator tiles (and minimap positions); aim each camera at the
-        // corresponding castle, bridge approach or stepping stones instead of the spectator.
-        // The castle and bridge viewpoints mirror one another across the arena.
+        // These tiles determine both the visible region and the minimap.
         private val views = linkedMapOf(
-            "Saradomin's base." to View(Tile(2416, 3089), Tile(2413, 3094), Tile(2423, 3082), 1800, 200),
-            "Zamorak's base." to View(Tile(2383, 3118), Tile(2386, 3113), Tile(2376, 3125), 1800, 200),
-            "Saradomin's bridge." to View(Tile(2407, 3101), Tile(2412, 3094), Tile(2405, 3102), 1500),
-            "Zamorak's bridge." to View(Tile(2392, 3106), Tile(2387, 3113), Tile(2394, 3105), 1500),
-            "The south-west corner." to View(Tile(2373, 3088), Tile(2370, 3079), Tile(2378, 3086), 1800),
-            "The north-east corner." to View(Tile(2423, 3123), Tile(2429, 3128), Tile(2421, 3121), 1800),
+            "Saradomin's base." to View(Tile(2416, 3089)),
+            "Zamorak's base." to View(Tile(2383, 3118)),
+            "Saradomin's bridge." to View(Tile(2407, 3101)),
+            "Zamorak's bridge." to View(Tile(2392, 3106)),
+            "The south-west corner." to View(Tile(2373, 3088)),
+            "The north-east corner." to View(Tile(2423, 3123)),
         )
     }
 }
