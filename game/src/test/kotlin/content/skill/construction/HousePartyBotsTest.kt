@@ -870,6 +870,45 @@ class HousePartyBotsTest : WorldTest() {
     }
 
 
+    @Test
+    fun `Waiting visitors spread around both public portals and then rejoin normally`() {
+        for (location in listOf("rimmington", "yanille")) {
+            val host = member(location, "poh_host")
+            val guests = (1..8).map { member(location, "poh_guest", "${location}_waiting$it") }
+            try {
+                act(host)
+                val exit = Tables.tile("house_locations.$location.exit")
+                val portal = assertNotNull(BotPohHosting.advertisingPortal(location))
+                val advertisers = BotPohHosting.advertisingStands(location).toSet()
+                guests.forEach {
+                    act(it)
+                    assertEquals(host.player, it.player.houseOwner())
+                    it.player.leaveHouse()
+                    it.player["poh_return"] = GameLoop.tick + 60
+                }
+                assertEquals(setOf(exit), guests.map { it.player.tile }.toSet(), "All guests start on the native exit tile.")
+                repeat(25) {
+                    guests.forEach(::act)
+                    tick()
+                }
+                val stands = guests.map { it.player.tile }
+                assertEquals(guests.size, stands.toSet().size, "Waiting guests use separate public tiles at $location: $stands")
+                assertTrue(stands.all { it.distanceTo(exit) in 2..8 && portal.nearestTo(it).distanceTo(it) >= 2 && it !in advertisers })
+                assertTrue(guests.all { it.player.houseOwner() == null && it.player.get<world.gregs.voidps.type.Tile>("poh_wait_stand") == it.player.tile })
+                guests.forEach {
+                    it.player["poh_return"] = 0
+                    act(it)
+                    assertEquals(host.player, it.player.houseOwner())
+                    assertEquals(null, it.player.get<world.gregs.voidps.type.Tile>("poh_wait_stand"))
+                }
+            } finally {
+                guests.reversed().forEach(::ownerCleanup)
+                ownerCleanup(host)
+            }
+        }
+    }
+
+
     private fun ownerCleanup(bot: Bot) {
         bot.player.leaveHouse()
         get<BotManager>().remove(bot)

@@ -60,6 +60,7 @@ import world.gregs.voidps.network.client.instruction.InteractInterfaceObject
 import world.gregs.voidps.network.client.instruction.InteractObject
 import world.gregs.voidps.network.client.instruction.InteractPlayer
 import world.gregs.voidps.network.login.protocol.visual.update.player.EquipSlot
+import world.gregs.voidps.type.Direction
 import world.gregs.voidps.type.Tile
 import world.gregs.voidps.type.random
 import kotlin.math.absoluteValue
@@ -317,6 +318,61 @@ data object BotPohHosting : BotAction {
         return selected
     }
 
+    /** Guests who are waiting on a host or deciding on another visit occupy real public tiles. */
+    private fun waitNearPortal(player: Player, location: String, exit: Tile, world: BotWorld) {
+        if (player.tile.level != exit.level || player.tile.distanceTo(exit) > 8 || player.mode !is EmptyMode || player.steps.isNotEmpty()) return
+        val portal = advertisingPortal(location) ?: return
+        val advertising = advertisingStands(location).toSet()
+        val occupied = mutableSetOf<Tile>()
+        Players.forEachNear(exit, 8) { other ->
+            if (other !== player) {
+                occupied.add(other.tile)
+                other.get<Tile>("poh_wait_stand")?.let(occupied::add)
+            }
+        }
+        val regular = Areas["poh_hosting_$location"].filter { stand ->
+            stand.distanceTo(exit) in 2..8 && portal.nearestTo(stand).distanceTo(stand) >= 2 &&
+                isFloorFree(stand) && stand !in advertising && stand !in occupied
+        }.sortedBy { it.id }
+        val reserved = player.get<Tile>("poh_wait_stand")
+        if (player.tile == reserved && reserved in regular) return
+        if (regular.isEmpty()) {
+            player.clear("poh_wait_stand")
+            return
+        }
+        // Expand reachable local tiles using the same native collision rules as ordinary walking.
+        // This keeps a guest from repeatedly choosing the far side of a wall or fence.
+        val reachable = mutableSetOf(player.tile)
+        val queue = ArrayDeque<Tile>()
+        queue.add(player.tile)
+        while (queue.isNotEmpty()) {
+            val tile = queue.removeFirst()
+            for (direction in Direction.cardinal) {
+                val next = tile.add(direction)
+                if (next.distanceTo(exit) <= 8 && next !in reachable && world.canTravel(tile, direction.delta.x, direction.delta.y)) {
+                    reachable.add(next)
+                    queue.add(next)
+                }
+            }
+        }
+        val available = regular.filter { it in reachable }
+        if (available.isEmpty()) {
+            player.clear("poh_wait_stand")
+            return
+        }
+        val offset = player.accountName.hashCode().absoluteValue % available.size
+        val ordered = available.drop(offset) + available.take(offset)
+        val stand = reserved?.takeIf { it in available } ?: ordered.minWithOrNull(
+            compareBy(
+                { it.distanceTo(exit) > 5 },
+                { tile -> occupied.count { it.distanceTo(tile) <= 1 } },
+                { it.distanceTo(exit) },
+            ),
+        ) ?: return
+        player["poh_wait_stand"] = stand
+        if (player.tile != stand) player.walkTo(stand)
+    }
+
     private fun visit(player: Player, host: Player, location: String, world: BotWorld, benchOnly: Boolean = false) {
         val tick = GameLoop.tick
         val seed = player.accountName.hashCode().absoluteValue
@@ -325,13 +381,16 @@ data object BotPohHosting : BotAction {
         val exit = Tables.tile("house_locations.$location.exit")
         if (player.houseOwner() !== host) {
             if (player.houseOwner() != null) player.leaveHouse()
-            if (!host.inOwnHouse() || host["house_locked", false] || host["house_build_mode", false]) return
-            if (tick < player["poh_return", 0]) return
+            if (!host.inOwnHouse() || host["house_locked", false] || host["house_build_mode", false] || tick < player["poh_return", 0]) {
+                waitNearPortal(player, location, exit, world)
+                return
+            }
             if (player.tile.distanceTo(exit) > 8) {
                 player.tele(exit)
                 return
             }
             val instance = host.instance() ?: return
+            player.clear("poh_wait_stand")
             if (task < 3 && !social && player.inventory.count("dragon_bones") == 0) player.inventory.add("dragon_bones", 28)
             player["poh_trap_visit"] = false
             player.clear("poh_rack_choice")
