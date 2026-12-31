@@ -54,7 +54,9 @@ class SafeStorageTest {
             mute = true
             suggestion = "extra info"
             time = 1234567890
-            evidence = ["[00:00:01] public: free armour trimming"]
+            evidence = [
+                "[00:00:01] public: free armour trimming"
+            ]
         """.trimIndent()
         assertEquals(expected, file.readText().replace("\r\n", "\n").trim())
     }
