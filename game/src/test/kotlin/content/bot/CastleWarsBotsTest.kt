@@ -954,6 +954,29 @@ class CastleWarsBotsTest : WorldTest() {
     }
 
     @Test
+    fun `Saradomin defenders leave spawn before chasing the flag carrier`() = escapeSpawnForFlag("saradomin", "zamorak", Tile(2421, 3076, 1))
+
+    @Test
+    fun `Zamorak defenders leave spawn before chasing the flag carrier`() = escapeSpawnForFlag("zamorak", "saradomin", Tile(2373, 3125, 1))
+
+    private fun escapeSpawnForFlag(team: String, enemy: String, outside: Tile) {
+        val bots = startGame(listOf("castle_wars_${team}_defender", "castle_wars_${team}_guard", "castle_wars_${enemy}_attacker", "castle_wars_${enemy}_defender"))
+        val (defender, guard, carrier, decoy) = bots
+        for (other in listOf(carrier, decoy)) {
+            manager.remove(other.bot)
+            other["auto_retaliate"] = false
+        }
+        val start = Areas["castle_wars_${team}_start_room"]
+        assertTrue(defender.tile in start)
+        assertTrue(guard.tile in start)
+        decoy.tele(Areas["castle_wars_${enemy}_start_room"].random())
+        assertTrue(CastleWarsFlag.takeFlag(carrier, team))
+        carrier.tele(outside)
+        until(160, bots) { defender.tile in start || guard.tile in start }
+        until(60, bots) { defender.target != carrier && guard.target != carrier }
+    }
+
+    @Test
     fun `Defenders stop walking to set up barricades to attack the carrier of their flag`() {
         val bots = startGame(listOf("castle_wars_saradomin_defender", "castle_wars_saradomin_attacker", "castle_wars_zamorak_attacker", "castle_wars_zamorak_defender"))
         val (defender, other, carrier, decoy) = bots

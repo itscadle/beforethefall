@@ -131,7 +131,7 @@ reactive = [
     # Energy is out of 10,000, so this turns run back on above 30%
     { interface = { option = "Turn Run mode on", id = "energy_orb:run_background", if = { all = [{ variable = { id = "movement", equals = "walk", default = "walk" } }, { variable = { id = "energy", min = 3001, default = 10000 } }] } } },
     # Stops walking or setting up barricades to attack whoever is carrying their flag
-    { intercept = { priority = { equipment = { weapon = { id = "${team}_flag" } } }, radius = 12, chase = { area = { ids = "castle_wars,castle_wars_basement" } }, if = { all = [{ variable = { id = "castle_wars_${team}_flag", equals = "taken", default = "safe" } }, { not = { equipment = { weapon = { id = "saradomin_flag,zamorak_flag" } } } }] } } },
+    { intercept = { priority = { equipment = { weapon = { id = "${team}_flag" } } }, radius = 12, chase = { area = { ids = "castle_wars,castle_wars_basement" } }, if = { all = [{ area = { id = "castle_wars_${team}_start_room", present = false } }, { variable = { id = "castle_wars_${team}_flag", equals = "taken", default = "safe" } }, { not = { equipment = { weapon = { id = "saradomin_flag,zamorak_flag" } } } }] } } },
     # Elite gear comes with the curses book: deflections instead of protection prayers, and turmoil at 95 Prayer
     { pray = { id = "deflect_melee", cooldown = 12, if = { all = [{ attacker_style = { equals = "melee" } }, { all = [{ equipment = { chest = { id = "torva_platebody,bandos_chestplate,pernix_body,armadyl_chestplate,virtus_robe_top,zuriels_robe_top" } } }, { skill = { id = "prayer", min = 71 } }] }] } } },
     { pray = { id = "deflect_missiles", cooldown = 12, if = { all = [{ attacker_style = { equals = "ranged" } }, { all = [{ equipment = { chest = { id = "torva_platebody,bandos_chestplate,pernix_body,armadyl_chestplate,virtus_robe_top,zuriels_robe_top" } } }, { skill = { id = "prayer", min = 71 } }] }] } } },
@@ -156,6 +156,8 @@ actions = [
     { restart = { wait_if = { area = { id = "castle_wars_${team}_waiting_room" } }, success = { area = { id = "castle_wars" } } } },
     { wait = { ticks = 1, max_ticks = 20, if = { area = { id = "castle_wars_${team}_start_room" } } } },
     { object = { option = "Take-5", id = "castle_wars_counter_bandages_*", radius = 10, if = { area = { id = "castle_wars_${team}_start_room" } }, success = { inventory = [{ id = "bandages_castle_wars", min = 20 }] } } },
+    # Leave the protected start room before trying to intercept a carrier through the barrier.
+    { go_to = { area = "castle_wars_${team}_first_floor", if = { area = { id = "castle_wars_${team}_start_room" } } } },
     { object = { option = "Take", id = "castle_wars_${team}_banner", radius = 15, if = { object_nearby = { id = "castle_wars_${team}_banner", radius = 15 } }, success = { any = [{ variable = { id = "castle_wars_${team}_flag", equals = "safe", default = "safe" } }, { equipment = { weapon = { id = "${team}_flag" } } }] } } },
     # Their own flag picked up outside the castle is returned once carried back inside
     { go_to = { area = "castle_wars_${team}_supplies", if = { equipment = { weapon = { id = "${team}_flag" } } } } },
@@ -191,7 +193,7 @@ reactive = [
     # Taking a flag moves the weapon and shield into the inventory
     { equip_loadout = { if = { not = { equipment = { weapon = { id = "saradomin_flag,zamorak_flag" } } } } } },
     { interface = { option = "Turn Run mode on", id = "energy_orb:run_background", if = { all = [{ variable = { id = "movement", equals = "walk", default = "walk" } }, { variable = { id = "energy", min = 3001, default = 10000 } }] } } },
-    { intercept = { priority = { equipment = { weapon = { id = "${team}_flag" } } }, radius = 12, chase = { area = { ids = "castle_wars,castle_wars_basement" } }, if = { all = [{ variable = { id = "castle_wars_${team}_flag", equals = "taken", default = "safe" } }, { not = { equipment = { weapon = { id = "saradomin_flag,zamorak_flag" } } } }] } } },
+    { intercept = { priority = { equipment = { weapon = { id = "${team}_flag" } } }, radius = 12, chase = { area = { ids = "castle_wars,castle_wars_basement" } }, if = { all = [{ area = { id = "castle_wars_${team}_start_room", present = false } }, { variable = { id = "castle_wars_${team}_flag", equals = "taken", default = "safe" } }, { not = { equipment = { weapon = { id = "saradomin_flag,zamorak_flag" } } } }] } } },
     # Elite gear comes with the curses book: deflections instead of protection prayers, and turmoil at 95 Prayer
     { pray = { id = "deflect_melee", cooldown = 12, if = { all = [{ attacker_style = { equals = "melee" } }, { all = [{ equipment = { chest = { id = "torva_platebody,bandos_chestplate,pernix_body,armadyl_chestplate,virtus_robe_top,zuriels_robe_top" } } }, { skill = { id = "prayer", min = 71 } }] }] } } },
     { pray = { id = "deflect_missiles", cooldown = 12, if = { all = [{ attacker_style = { equals = "ranged" } }, { all = [{ equipment = { chest = { id = "torva_platebody,bandos_chestplate,pernix_body,armadyl_chestplate,virtus_robe_top,zuriels_robe_top" } } }, { skill = { id = "prayer", min = 71 } }] }] } } },
