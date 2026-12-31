@@ -19,11 +19,13 @@ import world.gregs.voidps.engine.client.ui.close
 import world.gregs.voidps.engine.client.ui.open
 import world.gregs.voidps.engine.data.Settings
 import world.gregs.voidps.engine.data.definition.Areas
+import world.gregs.voidps.engine.entity.World
 import world.gregs.voidps.engine.entity.character.Character
 import world.gregs.voidps.engine.entity.character.move.tele
 import world.gregs.voidps.engine.entity.character.npc.NPC
 import world.gregs.voidps.engine.entity.character.npc.NPCs
 import world.gregs.voidps.engine.entity.character.player.Player
+import world.gregs.voidps.engine.entity.character.player.Players
 import world.gregs.voidps.engine.entity.character.player.chat.ChatType
 import world.gregs.voidps.engine.entity.character.player.equip.equipped
 import world.gregs.voidps.engine.entity.item.Item
@@ -81,19 +83,27 @@ class CastleWars : Script {
             onDeath.teleport = Areas["castle_wars_${team}_${respawn}_teleport"].random()
         }
 
+        interfaceOpened("toplevel*") {
+            reconcileStatusOverlay()
+        }
+
         entered("castle_wars") {
             removeIfTeamless()
+            reconcileStatusOverlay()
         }
 
         entered("castle_wars_basement") {
             removeIfTeamless()
+            reconcileStatusOverlay()
         }
 
         entered("castle_wars_saradomin_start_room") {
+            reconcileStatusOverlay()
             enterStartRoom()
         }
 
         entered("castle_wars_zamorak_start_room") {
+            reconcileStatusOverlay()
             enterStartRoom()
         }
 
@@ -337,6 +347,8 @@ class CastleWars : Script {
         /**
          * The state of the game shown on the team overlays, with its values at the start of a game
          */
+        private val statusOverlays = setOf("castle_wars_status_overlay", "castle_wars_status_overlay_saradomin", "castle_wars_status_overlay_zamorak")
+
         private val statusDefaults: Map<String, Any> = listOf("saradomin", "zamorak").flatMap { team ->
             listOf(
                 "castle_wars_${team}_score" to 0,
@@ -597,10 +609,33 @@ class CastleWars : Script {
             return waitingList("saradomin").size >= minimum && waitingList("zamorak").size >= minimum
         }
 
+        /**
+         * The native game-frame rebuild removes all child interfaces. Restore only the
+         * waiting or match HUD belonging to this participant, not a spectator's interface.
+         */
+        private fun Player.reconcileStatusOverlay(refresh: Boolean = false) {
+            val team: String = get("castle_wars_team") ?: return
+            val id = when {
+                playingTeam(this) == team && this in playingList(team) -> "castle_wars_status_overlay_$team"
+                this in waitingList(team) -> "castle_wars_status_overlay"
+                else -> return
+            }
+            val current = interfaces.get("game_screen_overlay")
+            if (current != null && current !in statusOverlays) {
+                return
+            }
+            if (current != id) {
+                open(id)
+            } else if (refresh) {
+                interfaces.refresh(id)
+            }
+        }
+
         internal fun updateTimers() {
             val waiting = waitingMinutes()
             for (player in waitingList("saradomin") + waitingList("zamorak")) {
                 player["castle_wars_count_down_minutes"] = waiting
+                player.reconcileStatusOverlay()
             }
             if (!gameActive()) {
                 return
@@ -608,6 +643,7 @@ class CastleWars : Script {
             val remaining = gameMinutes - lanthus()["castle_wars_timer", 0]
             for (player in playingList("saradomin") + playingList("zamorak")) {
                 player["castle_wars_count_down_minutes"] = remaining
+                player.reconcileStatusOverlay()
             }
         }
 
@@ -702,7 +738,13 @@ class CastleWars : Script {
                 set(key, status(key))
             }
             updateTimers()
-            open("castle_wars_status_overlay_$team")
+            reconcileStatusOverlay()
+            val participant = this
+            World.queue("castle_wars_overlay_$accountName", 1) {
+                if (Players.findByAccount(participant.accountName) === participant && playingTeam(participant) == team) {
+                    participant.reconcileStatusOverlay(refresh = true)
+                }
+            }
             showFlagHint(team)
             if (softTimers.contains("castle_wars_start_room")) {
                 showStartRoomWarning(if (contains("castle_wars_start_room_warned")) START_ROOM_FINAL_WARNING else START_ROOM_WARNING)

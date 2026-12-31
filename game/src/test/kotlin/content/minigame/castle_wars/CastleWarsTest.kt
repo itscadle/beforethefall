@@ -14,6 +14,10 @@ import content.skill.summoning.follower
 import content.skill.summoning.summonFamiliar
 import dialogueOption
 import interfaceOption
+import io.mockk.mockk
+import io.mockk.mockkStatic
+import io.mockk.verify
+import io.mockk.verifyOrder
 import itemOnObject
 import itemOption
 import kotlinx.coroutines.runBlocking
@@ -58,6 +62,9 @@ import world.gregs.voidps.engine.inv.inventory
 import world.gregs.voidps.engine.map.collision.Collisions
 import world.gregs.voidps.engine.timer.toTicks
 import world.gregs.voidps.network.client.instruction.Walk
+import world.gregs.voidps.network.client.Client
+import world.gregs.voidps.network.login.protocol.encode.closeInterface
+import world.gregs.voidps.network.login.protocol.encode.openInterface
 import world.gregs.voidps.network.login.protocol.encode.HintType
 import world.gregs.voidps.network.login.protocol.visual.update.player.EquipSlot
 import world.gregs.voidps.type.Tile
@@ -378,6 +385,81 @@ internal class CastleWarsTest : WorldTest() {
                 assertFalse(player.interfaces.contains("castle_wars_status_overlay"))
             }
         }
+    }
+
+    @Test
+    fun `Waiting and match overlays are sent to the actual resizable game slot`() {
+        val client = mockk<Client>(relaxed = true)
+        mockkStatic("world.gregs.voidps.network.login.protocol.encode.InterfaceEncodersKt") {
+            val player = join("saradomin") {
+                it.interfaces.displayMode = 2
+                it.client = client
+            }
+            join("zamorak")
+            join("saradomin")
+            join("zamorak")
+            tick(501)
+            assertTrue(player.interfaces.contains("castle_wars_status_overlay_saradomin"))
+            tick(2)
+            verifyOrder {
+                client.openInterface(true, (746 shl 16) or 6, 57)
+                client.closeInterface((746 shl 16) or 6)
+                client.openInterface(true, (746 shl 16) or 6, 58)
+                client.openInterface(true, (746 shl 16) or 6, 58)
+            }
+            CastleWars.updateTimers()
+            CastleWars.updateTimers()
+            verify(exactly = 2) { client.openInterface(true, (746 shl 16) or 6, 58) }
+        }
+    }
+
+    @Test
+    fun `Rebuilding the game frame restores the waiting and active native overlay`() {
+        val player = join("saradomin")
+        assertTrue(player.interfaces.contains("castle_wars_status_overlay"))
+        assertTrue(player.interfaces.setDisplayMode(2))
+        assertTrue(player.interfaces.contains("castle_wars_status_overlay"))
+        join("zamorak")
+        join("saradomin")
+        join("zamorak")
+        tick(501)
+        assertTrue(player.interfaces.contains("castle_wars_status_overlay_saradomin"))
+        assertTrue(player.interfaces.setDisplayMode(1))
+        assertTrue(player.interfaces.contains("castle_wars_status_overlay_saradomin"))
+        assertTrue(player.interfaces.setDisplayMode(2))
+        assertTrue(player.interfaces.contains("castle_wars_status_overlay_saradomin"))
+    }
+
+    @Test
+    fun `Arena entry restores a missing HUD without changing another intentionally opened overlay`() {
+        val player = startGame().getValue("zamorak").first()
+        val id = "castle_wars_status_overlay_zamorak"
+        assertTrue(player.interfaces.contains(id))
+        player.interfaces.close(id)
+        assertFalse(player.interfaces.contains(id))
+        player.tele(Areas["castle_wars_zamorak_gate"].random())
+        player.tele(Areas["castle_wars_zamorak_start_room_teleport"].random())
+        assertTrue(player.interfaces.contains(id))
+        player.open("barrows_overlay")
+        CastleWars.updateTimers()
+        assertTrue(player.interfaces.contains("barrows_overlay"))
+        player.interfaces.close("barrows_overlay")
+        CastleWars.updateTimers()
+        assertTrue(player.interfaces.contains(id))
+    }
+
+    @Test
+    fun `The post-teleport HUD refresh does not reopen an exited player's match interface`() {
+        val player = join("zamorak")
+        join("saradomin")
+        join("zamorak")
+        join("saradomin")
+        tickIf(limit = 501) { !CastleWars.gameActive() }
+        assertTrue(player.interfaces.contains("castle_wars_status_overlay_zamorak"))
+        player.tele(Tile(2440, 3083))
+        tick(3)
+        assertFalse(player.interfaces.contains("castle_wars_status_overlay_zamorak"))
+        assertFalse(player.interfaces.contains("castle_wars_status_overlay"))
     }
 
     @Test
@@ -2069,6 +2151,9 @@ internal class CastleWarsTest : WorldTest() {
 
     private fun assertRemoved(player: Player) {
         assertNull(player.get<String>("castle_wars_team"))
+        assertFalse(player.interfaces.contains("castle_wars_status_overlay"))
+        assertFalse(player.interfaces.contains("castle_wars_status_overlay_saradomin"))
+        assertFalse(player.interfaces.contains("castle_wars_status_overlay_zamorak"))
         assertTrue(player.equipped(EquipSlot.Cape).isEmpty())
         assertTrue(player.equipped(EquipSlot.Hat).isEmpty())
         assertEquals(-1, player.options.indexOf("Attack"))
