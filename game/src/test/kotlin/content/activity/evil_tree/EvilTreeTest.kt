@@ -7,8 +7,8 @@ import content.bot.bot
 import content.bot.isBot
 import dialogueContinue
 import dialogueOption
-import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import npcOption
 import objectOption
 import org.junit.jupiter.api.AfterEach
@@ -17,8 +17,8 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import world.gregs.voidps.engine.GameLoop
 import world.gregs.voidps.engine.Contexts
+import world.gregs.voidps.engine.GameLoop
 import world.gregs.voidps.engine.client.command.Commands
 import world.gregs.voidps.engine.client.ui.dialogue
 import world.gregs.voidps.engine.data.definition.Rows

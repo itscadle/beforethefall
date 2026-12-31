@@ -32,7 +32,10 @@ class BotInterfaceOptionTest : WorldTest() {
         val player = createPlayer()
         val bot = Bot(player)
         var attempts = 0
-        val world = FakeWorld(execute = { _, _ -> attempts++; true })
+        val world = FakeWorld(execute = { _, _ ->
+            attempts++
+            true
+        })
         val action = BotInterfaceOption("Equip", "inventory:inventory:bronze_arrow")
 
         assertEquals(BehaviourState.Failed(Reason.NoTarget), action.update(bot, world, frame))
@@ -46,7 +49,10 @@ class BotInterfaceOptionTest : WorldTest() {
         player.inventory.add("bronze_arrow", 20)
         val bot = Bot(player)
         var instruction: InteractInterface? = null
-        val world = FakeWorld(execute = { _, request -> instruction = request as InteractInterface; true })
+        val world = FakeWorld(execute = { _, request ->
+            instruction = request as InteractInterface
+            true
+        })
         val action = BotInterfaceOption("Equip", "inventory:inventory:bronze_arrow")
 
         assertEquals(BehaviourState.Wait(1, BehaviourState.Success), action.update(bot, world, frame))
@@ -60,7 +66,10 @@ class BotInterfaceOptionTest : WorldTest() {
         val player = createPlayer()
         val bot = Bot(player)
         var instruction: InteractInterface? = null
-        val world = FakeWorld(execute = { _, request -> instruction = request as InteractInterface; true })
+        val world = FakeWorld(execute = { _, request ->
+            instruction = request as InteractInterface
+            true
+        })
         val action = BotInterfaceOption("Turn Run mode on", "energy_orb:run_background")
 
         assertEquals(BehaviourState.Wait(1, BehaviourState.Success), action.update(bot, world, frame))
@@ -77,7 +86,10 @@ class BotInterfaceOptionTest : WorldTest() {
         player.inventories.inventory(shop)
         val bot = Bot(player)
         var attempts = 0
-        val world = FakeWorld(execute = { _, _ -> attempts++; true })
+        val world = FakeWorld(execute = { _, _ ->
+            attempts++
+            true
+        })
 
         assertEquals(BehaviourState.Failed(Reason.NoTarget), BotInterfaceOption("Buy-1", "shop:stock:bronze_arrow").update(bot, world, frame))
         assertEquals(BehaviourState.Failed(Reason.NoTarget), BotInterfaceOption("Take-1", "shop:sample:bronze_arrow").update(bot, world, frame))
@@ -97,7 +109,10 @@ class BotInterfaceOptionTest : WorldTest() {
         val action = resolver.actions.single() as BotInterfaceOption
         val nativeWorld = BotGameWorld()
         var attempts = 0
-        val world = FakeWorld(execute = { owner, request -> attempts++; nativeWorld.execute(owner, request) })
+        val world = FakeWorld(execute = { owner, request ->
+            attempts++
+            nativeWorld.execute(owner, request)
+        })
 
         assertFalse(requirement.check(player))
         action.update(bot, world, BehaviourFrame(resolver))

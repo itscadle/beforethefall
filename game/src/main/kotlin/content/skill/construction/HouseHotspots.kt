@@ -28,8 +28,7 @@ object HouseHotspots {
     }
 
     /** Several 634 house styles use the quest-hall stair model hotspot in the dungeon stairs template. */
-    fun Player.canonicalHouseHotspot(position: Int, hotspot: String): String =
-        if (hotspot == "quest_hall_stair_space" && houseRoom(position) == "dungeon_stairs") "skill_hall_stair_space" else hotspot
+    fun Player.canonicalHouseHotspot(position: Int, hotspot: String): String = if (hotspot == "quest_hall_stair_space" && houseRoom(position) == "dungeon_stairs") "skill_hall_stair_space" else hotspot
 
     fun Player.houseFurniture(position: Int, hotspot: String): String? {
         val rooms = houseFurnitureRooms

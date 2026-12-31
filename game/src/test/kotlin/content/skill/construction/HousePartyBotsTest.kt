@@ -869,7 +869,6 @@ class HousePartyBotsTest : WorldTest() {
         }
     }
 
-
     @Test
     fun `Waiting visitors spread around both public portals and then rejoin normally`() {
         for (location in listOf("rimmington", "yanille")) {
@@ -907,7 +906,6 @@ class HousePartyBotsTest : WorldTest() {
             }
         }
     }
-
 
     private fun ownerCleanup(bot: Bot) {
         bot.player.leaveHouse()

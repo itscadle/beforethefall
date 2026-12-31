@@ -61,11 +61,11 @@ import world.gregs.voidps.engine.inv.equipment
 import world.gregs.voidps.engine.inv.inventory
 import world.gregs.voidps.engine.map.collision.Collisions
 import world.gregs.voidps.engine.timer.toTicks
-import world.gregs.voidps.network.client.instruction.Walk
 import world.gregs.voidps.network.client.Client
+import world.gregs.voidps.network.client.instruction.Walk
+import world.gregs.voidps.network.login.protocol.encode.HintType
 import world.gregs.voidps.network.login.protocol.encode.closeInterface
 import world.gregs.voidps.network.login.protocol.encode.openInterface
-import world.gregs.voidps.network.login.protocol.encode.HintType
 import world.gregs.voidps.network.login.protocol.visual.update.player.EquipSlot
 import world.gregs.voidps.type.Tile
 import world.gregs.voidps.type.area.Polygon

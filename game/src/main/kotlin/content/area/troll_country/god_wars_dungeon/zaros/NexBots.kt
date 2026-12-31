@@ -7,8 +7,8 @@ import content.bot.allocation.BotProvisioner
 import content.bot.allocation.BotSpawns
 import content.bot.behaviour.condition.BotEquipmentSetup
 import content.bot.behaviour.condition.BotInventorySetup
-import content.bot.behaviour.loadout.botItem
 import content.bot.behaviour.loadout.addBotItem
+import content.bot.behaviour.loadout.botItem
 import content.bot.bot
 import content.bot.isBot
 import content.bot.isStandIn

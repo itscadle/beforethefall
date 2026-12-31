@@ -3,8 +3,8 @@ package content.social.trade
 import content.entity.player.modal.Tab
 import content.entity.player.modal.tab
 import content.minigame.barbarian_assault.penanceWave
-import content.minigame.duel_arena.duel
 import content.minigame.castle_wars.CastleWars
+import content.minigame.duel_arena.duel
 import content.social.friend.friend
 import content.social.trade.Trade.getPartner
 import world.gregs.voidps.engine.Script

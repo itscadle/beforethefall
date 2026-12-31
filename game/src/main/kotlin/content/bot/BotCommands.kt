@@ -4,21 +4,18 @@ package content.bot
 
 import content.activity.evil_tree.EvilTree
 import content.area.troll_country.god_wars_dungeon.zaros.NexBots
-import content.bot.behaviour.action.BotEvilTree
-import org.rsmod.game.pathfinder.StepValidator
-import org.rsmod.game.pathfinder.collision.CollisionStrategies
-import world.gregs.voidps.engine.get
-import world.gregs.voidps.engine.map.Spiral
-import world.gregs.voidps.engine.map.collision.canFit
 import content.bot.allocation.BotProvisioner
 import content.bot.allocation.BotRole
 import content.bot.allocation.BotSpawnStrategy
 import content.bot.allocation.BotSpawns
 import content.bot.allocation.BotWeightedSpawn
+import content.bot.behaviour.action.BotEvilTree
 import content.entity.combat.killer
 import content.minigame.castle_wars.CastleWars
 import content.quest.questJournal
 import kotlinx.coroutines.*
+import org.rsmod.game.pathfinder.StepValidator
+import org.rsmod.game.pathfinder.collision.CollisionStrategies
 import world.gregs.voidps.engine.Contexts
 import world.gregs.voidps.engine.GameLoop
 import world.gregs.voidps.engine.Script
@@ -45,8 +42,11 @@ import world.gregs.voidps.engine.entity.character.player.appearance
 import world.gregs.voidps.engine.entity.character.player.chat.ChatType
 import world.gregs.voidps.engine.entity.character.player.name
 import world.gregs.voidps.engine.entity.character.player.sex
+import world.gregs.voidps.engine.get
 import world.gregs.voidps.engine.inv.add
 import world.gregs.voidps.engine.inv.inventory
+import world.gregs.voidps.engine.map.Spiral
+import world.gregs.voidps.engine.map.collision.canFit
 import world.gregs.voidps.engine.timer.*
 import world.gregs.voidps.network.client.DummyClient
 import world.gregs.voidps.network.login.protocol.visual.update.player.BodyColour

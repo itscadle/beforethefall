@@ -1,9 +1,9 @@
 package content.entity.player.equip
 
 import com.github.michaelbull.logging.InlineLogger
-import content.minigame.stealing_creation.StealingCreation
 import content.minigame.castle_wars.CastleWars
 import content.minigame.castle_wars.CastleWarsFlag
+import content.minigame.stealing_creation.StealingCreation
 import world.gregs.voidps.cache.definition.data.ItemDefinition
 import world.gregs.voidps.engine.Script
 import world.gregs.voidps.engine.client.message

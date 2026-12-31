@@ -1,12 +1,12 @@
 package content.skill.ranged.ammo
 
 import WorldTest
-import messages
 import content.bot.behaviour.loadout.addBotItem
 import content.bot.behaviour.loadout.botItem
 import content.skill.melee.weapon.weapon
 import content.skill.ranged.ammo
 import kotlinx.coroutines.test.runTest
+import messages
 import org.junit.jupiter.api.Test
 import world.gregs.voidps.engine.client.ui.InterfaceApi
 import world.gregs.voidps.engine.client.ui.ItemOption

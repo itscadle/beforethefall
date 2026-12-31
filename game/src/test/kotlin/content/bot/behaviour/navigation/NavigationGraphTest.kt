@@ -486,5 +486,4 @@ class NavigationGraphTest {
             collisions.add(x - 1, y, 0, CollisionFlag.WALL_EAST_ROUTE_BLOCKER)
         }
     }
-
 }

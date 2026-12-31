@@ -86,7 +86,9 @@ data object BotPohHosting : BotAction {
             "poh_guest" -> if (host != null) {
                 if (GameLoop.tick < player["poh_ring_respawn_until", 0] ||
                     (GameLoop.tick < player["poh_ring_reposition_until", 0] && player.mode !is EmptyMode && player.mode !is CombatMovement)
-                ) return BehaviourState.Running
+                ) {
+                    return BehaviourState.Running
+                }
                 if (recoverRingAfterDeath(player, host, world)) return BehaviourState.Running
                 if (separateRingCrowd(player, host)) return BehaviourState.Running
                 if (pursueAcrossRing(player, host, world)) return BehaviourState.Running
@@ -331,8 +333,11 @@ data object BotPohHosting : BotAction {
             }
         }
         val regular = Areas["poh_hosting_$location"].filter { stand ->
-            stand.distanceTo(exit) in 2..8 && portal.nearestTo(stand).distanceTo(stand) >= 2 &&
-                isFloorFree(stand) && stand !in advertising && stand !in occupied
+            stand.distanceTo(exit) in 2..8 &&
+                portal.nearestTo(stand).distanceTo(stand) >= 2 &&
+                isFloorFree(stand) &&
+                stand !in advertising &&
+                stand !in occupied
         }.sortedBy { it.id }
         val reserved = player.get<Tile>("poh_wait_stand")
         if (player.tile == reserved && reserved in regular) return
@@ -547,13 +552,15 @@ data object BotPohHosting : BotAction {
             // Different guests prefer different ropes; if one side is crowded, another takes priority.
             val offset = (seed / 6) % ropes.size
             val ordered = ropes.drop(offset) + ropes.take(offset)
-            ordered.minWithOrNull(compareBy(
-                { rope ->
-                    val inside = rope.tile.add(rope.direction().rotate(if (rope.shape == ObjectShape.WALL_STRAIGHT) -2 else -1))
-                    fighters.count { it.tile.distanceTo(inside) <= 1 }
-                },
-                { rope -> rope.tile.distanceTo(player.tile) },
-            ))?.let { interact(player, it, "Climb-over", world) }
+            ordered.minWithOrNull(
+                compareBy(
+                    { rope ->
+                        val inside = rope.tile.add(rope.direction().rotate(if (rope.shape == ObjectShape.WALL_STRAIGHT) -2 else -1))
+                        fighters.count { it.tile.distanceTo(inside) <= 1 }
+                    },
+                    { rope -> rope.tile.distanceTo(player.tile) },
+                ),
+            )?.let { interact(player, it, "Climb-over", world) }
             return
         }
         if (spreadRing(player, ringZone, fighters, seed)) return
@@ -584,8 +591,12 @@ data object BotPohHosting : BotAction {
         val task = seed % 6
         val base = host.houseBase()
         val ring = if (task == 3) HousePartyLayout.groundRing else HousePartyLayout.dungeonRing
-        if (player.houseOwner() !== host || base == null || task < 3 || (task >= 4 && seed / 6 % 3 == 0) ||
-            player.tile.zone != roomZone(base, ring) || player["house_ring", ""] == "combat"
+        if (player.houseOwner() !== host ||
+            base == null ||
+            task < 3 ||
+            (task >= 4 && seed / 6 % 3 == 0) ||
+            player.tile.zone != roomZone(base, ring) ||
+            player["house_ring", ""] == "combat"
         ) {
             player.clear("poh_ring_respawn_until")
             return false
@@ -653,9 +664,10 @@ data object BotPohHosting : BotAction {
         val offset = (seed / 6) % stands.size
         val ordered = stands.drop(offset) + stands.take(offset)
         val stand = ordered.filter { tile ->
-            (!force || tile != player.tile) && fighters.none {
-                it.tile == tile || (it.get<Tile>("poh_ring_spread_tile") == tile && GameLoop.tick < it["poh_ring_next_spread", 0])
-            }
+            (!force || tile != player.tile) &&
+                fighters.none {
+                    it.tile == tile || (it.get<Tile>("poh_ring_spread_tile") == tile && GameLoop.tick < it["poh_ring_next_spread", 0])
+                }
         }.minWithOrNull(
             compareBy(
                 { tile -> fighters.count { it.tile.distanceTo(tile) <= 1 } },

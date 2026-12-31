@@ -214,7 +214,8 @@ data object BotFightNex : BotAction {
      */
     private fun recallPackYak(player: Player) {
         val yak = player.follower ?: return
-        if (yak.id != "pack_yak_familiar" || yak.dead ||
+        if (yak.id != "pack_yak_familiar" ||
+            yak.dead ||
             (yak.tile in Areas["nex_chamber"] && yak.tile.within(player.tile, YAK_REACH)) ||
             GameLoop.tick < player["nex_bot_recall_at", 0]
         ) {

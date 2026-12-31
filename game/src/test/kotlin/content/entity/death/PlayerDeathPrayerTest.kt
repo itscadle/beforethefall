@@ -5,8 +5,8 @@ import WorldTest
 import content.entity.combat.target
 import content.skill.prayer.PrayerConfigs
 import content.skill.prayer.getActivePrayerVarKey
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
 import world.gregs.voidps.engine.entity.character.player.skill.Skill

@@ -1,9 +1,9 @@
 package content.skill.summoning
 
 import WorldTest
+import content.quest.instance
 import content.skill.construction.House.Companion.createHouse
 import content.skill.construction.House.Companion.leaveHouse
-import content.quest.instance
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
@@ -12,9 +12,9 @@ import world.gregs.voidps.engine.entity.Despawn
 import world.gregs.voidps.engine.entity.character.move.tele
 import world.gregs.voidps.engine.entity.character.npc.NPCs
 import world.gregs.voidps.engine.entity.character.player.Players
-import world.gregs.voidps.engine.map.instance.Instances
-import world.gregs.voidps.engine.inv.beastOfBurden
 import world.gregs.voidps.engine.inv.add
+import world.gregs.voidps.engine.inv.beastOfBurden
+import world.gregs.voidps.engine.map.instance.Instances
 import world.gregs.voidps.type.Tile
 import kotlin.test.*
 

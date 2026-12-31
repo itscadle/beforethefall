@@ -302,8 +302,7 @@ fun Player.closeInterfaces(): Boolean = closeInterfaces(closeClientEntry = true)
  * are composed entirely within the client's chat box. A hit in the ordinary game
  * viewport must not send close_entry (CS2 101) and erase that local draft.
  */
-fun Player.closeInterfacesForCombat(): Boolean =
-    closeInterfaces(closeClientEntry = dialogue != null || menu != null || interfaces.get("wide_screen") != null)
+fun Player.closeInterfacesForCombat(): Boolean = closeInterfaces(closeClientEntry = dialogue != null || menu != null || interfaces.get("wide_screen") != null)
 
 private fun Player.closeInterfaces(closeClientEntry: Boolean): Boolean {
     var closed = closeDialogue(closeClientEntry)

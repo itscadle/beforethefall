@@ -25,9 +25,9 @@ import content.skill.summoning.follower
 import dialogueOption
 import interfaceOption
 import itemOption
+import kotlinx.coroutines.runBlocking
 import npcOption
 import objectOption
-import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
 import org.rsmod.game.pathfinder.flag.CollisionFlag
 import skipDialogues

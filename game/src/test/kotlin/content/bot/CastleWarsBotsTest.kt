@@ -59,9 +59,9 @@ import world.gregs.voidps.engine.data.definition.Areas
 import world.gregs.voidps.engine.data.definition.EnumDefinitions
 import world.gregs.voidps.engine.data.definition.MapDefinitions
 import world.gregs.voidps.engine.data.definition.Rows
-import world.gregs.voidps.engine.entity.character.move.running
 import world.gregs.voidps.engine.entity.character.mode.EmptyMode
 import world.gregs.voidps.engine.entity.character.mode.interact.PlayerOnPlayerInteract
+import world.gregs.voidps.engine.entity.character.move.running
 import world.gregs.voidps.engine.entity.character.move.tele
 import world.gregs.voidps.engine.entity.character.npc.NPC
 import world.gregs.voidps.engine.entity.character.npc.NPCs
@@ -176,20 +176,16 @@ class CastleWarsBotsTest : WorldTest() {
     }
 
     @Test
-    fun `Saradomin offensive archer collects a rope and fires real ammunition at the enemy gate`() =
-        offensiveRanged("saradomin", "zamorak")
+    fun `Saradomin offensive archer collects a rope and fires real ammunition at the enemy gate`() = offensiveRanged("saradomin", "zamorak")
 
     @Test
-    fun `Zamorak offensive archer collects a rope and fires real ammunition at the enemy gate`() =
-        offensiveRanged("zamorak", "saradomin")
+    fun `Zamorak offensive archer collects a rope and fires real ammunition at the enemy gate`() = offensiveRanged("zamorak", "saradomin")
 
     @Test
-    fun `Saradomin ice mage collects a rope and freezes at the enemy gate using real runes`() =
-        offensiveIce("saradomin", "zamorak")
+    fun `Saradomin ice mage collects a rope and freezes at the enemy gate using real runes`() = offensiveIce("saradomin", "zamorak")
 
     @Test
-    fun `Zamorak ice mage collects a rope and freezes at the enemy gate using real runes`() =
-        offensiveIce("zamorak", "saradomin")
+    fun `Zamorak ice mage collects a rope and freezes at the enemy gate using real runes`() = offensiveIce("zamorak", "saradomin")
 
     private fun offensiveFixture(team: String, enemy: String, role: String): Pair<List<Player>, Player> {
         val bots = startGame(listOf("castle_wars_${team}_$role", "castle_wars_${team}_guard", "castle_wars_${enemy}_guard", "castle_wars_${enemy}_guard"))
@@ -467,20 +463,16 @@ class CastleWarsBotsTest : WorldTest() {
     }
 
     @Test
-    fun `Zamorak attackers breach a Saradomin gate that closed after route selection`() =
-        enterEnemyGate("zamorak", "saradomin", closedAfterPlanning = true)
+    fun `Zamorak attackers breach a Saradomin gate that closed after route selection`() = enterEnemyGate("zamorak", "saradomin", closedAfterPlanning = true)
 
     @Test
-    fun `Saradomin attackers breach a Zamorak gate that closed after route selection`() =
-        enterEnemyGate("saradomin", "zamorak", closedAfterPlanning = true)
+    fun `Saradomin attackers breach a Zamorak gate that closed after route selection`() = enterEnemyGate("saradomin", "zamorak", closedAfterPlanning = true)
 
     @Test
-    fun `Zamorak attackers can plan a new crossing of a closed Saradomin gate`() =
-        enterEnemyGate("zamorak", "saradomin", closedAfterPlanning = false)
+    fun `Zamorak attackers can plan a new crossing of a closed Saradomin gate`() = enterEnemyGate("zamorak", "saradomin", closedAfterPlanning = false)
 
     @Test
-    fun `Saradomin attackers can plan a new crossing of a closed Zamorak gate`() =
-        enterEnemyGate("saradomin", "zamorak", closedAfterPlanning = false)
+    fun `Saradomin attackers can plan a new crossing of a closed Zamorak gate`() = enterEnemyGate("saradomin", "zamorak", closedAfterPlanning = false)
 
     private fun enterEnemyGate(team: String, enemy: String, closedAfterPlanning: Boolean) {
         val bots = startGame(listOf("castle_wars_${team}_attacker", "castle_wars_${team}_defender", "castle_wars_${enemy}_defender", "castle_wars_${enemy}_defender"))
@@ -562,20 +554,16 @@ class CastleWarsBotsTest : WorldTest() {
     }
 
     @Test
-    fun `Saradomin attacker captures with full inventory and a nearby enemy`() =
-        captureWithFullInventory("saradomin", "zamorak", "attacker", twoHanded = false)
+    fun `Saradomin attacker captures with full inventory and a nearby enemy`() = captureWithFullInventory("saradomin", "zamorak", "attacker", twoHanded = false)
 
     @Test
-    fun `Zamorak attacker captures with full inventory and a two handed weapon`() =
-        captureWithFullInventory("zamorak", "saradomin", "attacker", twoHanded = true)
+    fun `Zamorak attacker captures with full inventory and a two handed weapon`() = captureWithFullInventory("zamorak", "saradomin", "attacker", twoHanded = true)
 
     @Test
-    fun `Saradomin runner captures with full inventory and a two handed weapon`() =
-        captureWithFullInventory("saradomin", "zamorak", "runner", twoHanded = true)
+    fun `Saradomin runner captures with full inventory and a two handed weapon`() = captureWithFullInventory("saradomin", "zamorak", "runner", twoHanded = true)
 
     @Test
-    fun `Zamorak runner captures with full inventory and a nearby enemy`() =
-        captureWithFullInventory("zamorak", "saradomin", "runner", twoHanded = false)
+    fun `Zamorak runner captures with full inventory and a nearby enemy`() = captureWithFullInventory("zamorak", "saradomin", "runner", twoHanded = false)
 
     private fun captureWithFullInventory(team: String, enemy: String, role: String, twoHanded: Boolean) {
         val roleId = "castle_wars_${team}_$role"
@@ -626,12 +614,10 @@ class CastleWarsBotsTest : WorldTest() {
     }
 
     @Test
-    fun `Saradomin flag carrier scores before continuing a fight at their stand`() =
-        scoreWhileFighting("saradomin", "zamorak", "attacker")
+    fun `Saradomin flag carrier scores before continuing a fight at their stand`() = scoreWhileFighting("saradomin", "zamorak", "attacker")
 
     @Test
-    fun `Zamorak mage carrying the flag scores even without a main scoring action`() =
-        scoreWhileFighting("zamorak", "saradomin", "mage")
+    fun `Zamorak mage carrying the flag scores even without a main scoring action`() = scoreWhileFighting("zamorak", "saradomin", "mage")
 
     private fun scoreWhileFighting(team: String, enemy: String, role: String) {
         val bots = startGame(listOf("castle_wars_${team}_$role", "castle_wars_${team}_defender", "castle_wars_${enemy}_attacker", "castle_wars_${enemy}_defender"))
@@ -683,7 +669,10 @@ class CastleWarsBotsTest : WorldTest() {
             player.tele(stand.addX(if (team == "saradomin") -3 else 3))
             val frame = player.bot.frames.first()
             var walks = 0
-            val world = FakeWorld(execute = { _, _ -> walks++; true })
+            val world = FakeWorld(execute = { _, _ ->
+                walks++
+                true
+            })
             assertEquals(BehaviourState.Success, outbound.update(player.bot, world, frame))
             assertEquals(0, walks, "A completed objective approach must not queue a random walk")
         }

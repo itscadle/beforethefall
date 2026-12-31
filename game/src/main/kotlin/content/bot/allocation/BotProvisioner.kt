@@ -7,9 +7,8 @@ import content.bot.behaviour.condition.BotEquipmentSetup
 import content.bot.behaviour.condition.BotInventorySetup
 import content.bot.behaviour.loadout.Loadout
 import content.bot.behaviour.loadout.LoadoutDefinitions
-import content.bot.behaviour.loadout.botItem
 import content.bot.behaviour.loadout.addBotItem
-import world.gregs.voidps.type.random
+import content.bot.behaviour.loadout.botItem
 import content.entity.player.combat.special.MAX_SPECIAL_ATTACK
 import content.entity.player.combat.special.specialAttack
 import content.entity.player.combat.special.specialAttackEnergy
@@ -20,6 +19,7 @@ import world.gregs.voidps.engine.entity.character.player.skill.level.Level
 import world.gregs.voidps.engine.inv.equipment
 import world.gregs.voidps.engine.inv.inventory
 import world.gregs.voidps.engine.inv.transact.operation.ClearItem.clear
+import world.gregs.voidps.type.random
 
 /**
  * Gives spawned role bots the levels and items needed for their [BotRole] so they can start straight away.

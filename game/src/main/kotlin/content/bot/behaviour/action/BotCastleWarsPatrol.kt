@@ -35,7 +35,8 @@ data class BotCastleWarsPatrol(val enemy: String, val condition: Condition) : Bo
         if (!eligible(bot) || frame.timeout > PATROL_TICKS + ROPE_TICKS) {
             // Don't cancel a fight or an unrelated interaction when the hunter gains an objective.
             val mode = bot.mode
-            if (mode.javaClass == Movement::class.java || (mode is PlayerOnObjectInteract && mode.target.id == ROPE) ||
+            if (mode.javaClass == Movement::class.java ||
+                (mode is PlayerOnObjectInteract && mode.target.id == ROPE) ||
                 (mode is ItemOnObjectInteract && mode.target.id == "castle_wars_battlements_${enemy}_climbable" && mode.item.id == "climbing_rope")
             ) {
                 bot.steps.clear()

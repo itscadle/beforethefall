@@ -289,7 +289,9 @@ object HousePartyChat {
         speaker[key] = tick + 15
         if (speaker.isBot) host["poh_next_bot_ack"] = tick + 12
         World.queue("poh_host_ack_${host.accountName}_${speaker.accountName}", random.nextInt(1, 4)) {
-            if (Players.findByAccount(host.accountName) !== host || speaker.houseOwner() !== host || host.tile.level != speaker.tile.level ||
+            if (Players.findByAccount(host.accountName) !== host ||
+                speaker.houseOwner() !== host ||
+                host.tile.level != speaker.tile.level ||
                 host.tile.distanceTo(speaker.tile) > 8
             ) {
                 return@queue

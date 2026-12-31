@@ -1,7 +1,7 @@
 package content.skill.ranged
 
-import content.bot.isStandIn
 import content.bot.isBot
+import content.bot.isStandIn
 import content.entity.combat.Target
 import content.entity.combat.hit.directHit
 import content.entity.effect.freeze
