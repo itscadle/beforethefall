@@ -34,6 +34,9 @@ data class BotInterfaceOption(val option: String, val id: String, val success: C
             options = componentDef.getOrNull("options") ?: emptyArray()
         }
         val itemDef = if (item != null) ItemDefinitions.getOrNull(item) else null
+        if (item != null && itemDef == null) {
+            return BehaviourState.Failed(Reason.Invalid("Invalid interface item '$item'."))
+        }
         var index = options.indexOf(option)
         if (index == -1 && itemDef != null && itemDef.options.contains(option)) {
             index = itemDef.options.indexOf(option)
@@ -56,7 +59,13 @@ data class BotInterfaceOption(val option: String, val id: String, val success: C
         if (inv != null && component == "sample") {
             inv = "${inv}_sample"
         }
-        var itemSlot = if (item != null && inv != null) bot.player.inventories.inventory(inv).indexOf(item) else -1
+        var itemSlot = if (item != null && inv != null && bot.player.inventories.contains(inv)) bot.player.inventories.inventory(inv).indexOf(item) else -1
+        // An item may have been consumed or removed since an activity was selected.
+        // Never invent a slot for an inventory-backed option; ordinary buttons and
+        // non-inventory item selections legitimately have no slot.
+        if (item != null && (inv != null || id == "shop" || componentDef["inventory", ""].isNotEmpty()) && itemSlot < 0) {
+            return BehaviourState.Failed(Reason.NoTarget)
+        }
         var itemId = itemDef?.id ?: -1
         if (id == "shop") {
             itemId = -1

@@ -224,7 +224,17 @@ object DynamicResolvers {
             if (!valid(player, item, entry)) {
                 continue
             }
-            actions.add(BotInterfaceOption("Equip", "inventory:inventory:${item.id}", success = BotEquipmentSetup(mapOf(slot to entry))))
+            // A partial ammo stack can be equipped successfully without meeting
+            // the activity's final ammo requirement. Finish that transfer and let
+            // the parent re-evaluate how much ammunition remains to provision.
+            val equipped = player.equipped(slot)
+            val success = if (slot == EquipSlot.Ammo && entry.min != null && player.inventory.stackable(item.id)) {
+                val alreadyWorn = if (equipped.id == item.id) equipped.amount else 0
+                entry.copy(ids = setOf(item.id), min = minOf(entry.min, item.amount + alreadyWorn))
+            } else {
+                entry
+            }
+            actions.add(BotInterfaceOption("Equip", "inventory:inventory:${item.id}", success = BotEquipmentSetup(mapOf(slot to success))))
             produces.add("equipment:${item.id}")
         }
         if (actions.isNotEmpty()) {
