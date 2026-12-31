@@ -12,6 +12,7 @@ import content.bot.behaviour.BotGameWorld
 import content.bot.behaviour.action.BotClearBarricade
 import content.bot.behaviour.action.BotFightPlayer
 import content.bot.behaviour.action.BotGoTo
+import content.bot.behaviour.action.BotInteractObject
 import content.bot.behaviour.action.BotSpecAttack
 import content.bot.behaviour.activity.BotActivity
 import content.bot.behaviour.condition.BotEnemiesNearby
@@ -43,12 +44,14 @@ import world.gregs.voidps.engine.GameLoop
 import world.gregs.voidps.engine.client.ui.hasOpen
 import world.gregs.voidps.engine.client.variable.start
 import world.gregs.voidps.engine.client.variable.stop
+import world.gregs.voidps.engine.data.Settings
 import world.gregs.voidps.engine.data.definition.Areas
 import world.gregs.voidps.engine.data.definition.EnumDefinitions
 import world.gregs.voidps.engine.data.definition.MapDefinitions
 import world.gregs.voidps.engine.data.definition.Rows
 import world.gregs.voidps.engine.entity.character.move.running
 import world.gregs.voidps.engine.entity.character.mode.EmptyMode
+import world.gregs.voidps.engine.entity.character.mode.interact.PlayerOnPlayerInteract
 import world.gregs.voidps.engine.entity.character.move.tele
 import world.gregs.voidps.engine.entity.character.npc.NPC
 import world.gregs.voidps.engine.entity.character.npc.NPCs
@@ -61,6 +64,7 @@ import world.gregs.voidps.engine.entity.character.player.skill.level.Level
 import world.gregs.voidps.engine.entity.item.floor.FloorItems
 import world.gregs.voidps.engine.entity.obj.GameObjects
 import world.gregs.voidps.engine.inv.add
+import world.gregs.voidps.engine.inv.clear
 import world.gregs.voidps.engine.inv.equipment
 import world.gregs.voidps.engine.inv.inventory
 import world.gregs.voidps.engine.inv.remove
@@ -332,6 +336,111 @@ class CastleWarsBotsTest : WorldTest() {
         assertTrue(bots.take(2).any { it.equipped(EquipSlot.Weapon).id == "zamorak_flag" })
         until(1200, bots) { lanthus["castle_wars_saradomin_score", 0] == 0 }
         assertEquals("safe", lanthus["castle_wars_zamorak_flag", "safe"])
+    }
+
+    @Test
+    fun `Saradomin attacker captures with full inventory and a nearby enemy`() =
+        captureWithFullInventory("saradomin", "zamorak", "attacker", twoHanded = false)
+
+    @Test
+    fun `Zamorak attacker captures with full inventory and a two handed weapon`() =
+        captureWithFullInventory("zamorak", "saradomin", "attacker", twoHanded = true)
+
+    @Test
+    fun `Saradomin runner captures with full inventory and a two handed weapon`() =
+        captureWithFullInventory("saradomin", "zamorak", "runner", twoHanded = true)
+
+    @Test
+    fun `Zamorak runner captures with full inventory and a nearby enemy`() =
+        captureWithFullInventory("zamorak", "saradomin", "runner", twoHanded = false)
+
+    private fun captureWithFullInventory(team: String, enemy: String, role: String, twoHanded: Boolean) {
+        val roleId = "castle_wars_${team}_$role"
+        val bots = startGame(listOf(roleId, "castle_wars_${team}_defender", "castle_wars_${enemy}_defender", "castle_wars_${enemy}_defender"))
+        val player = bots.first()
+        val opponent = bots[2]
+        for (other in bots.drop(1)) {
+            manager.remove(other.bot)
+            other["auto_retaliate"] = false
+        }
+        val weapon = if (twoHanded) "armadyl_godsword" else "rune_scimitar"
+        player.equipment.set(EquipSlot.Weapon.index, weapon)
+        if (twoHanded) {
+            player.equipment.clear(EquipSlot.Shield.index)
+        } else {
+            player.equipment.set(EquipSlot.Shield.index, "rune_kiteshield")
+        }
+        player.inventory.clear()
+        player.inventory.add("bandages_castle_wars", 28)
+        assertEquals(0, player.inventory.spaces)
+        val stand = if (enemy == "zamorak") Tile(2370, 3133, 3) else Tile(2429, 3074, 3)
+        assertTrue(GameObjects.at(stand).any { it.id == "castle_wars_${enemy}_banner_stand" })
+        player.tele(stand.addX(if (enemy == "zamorak") 1 else -1))
+        opponent.tele(player.tile.addY(1))
+        val frame = player.bot.frames.first()
+        // Attackers may be in an earlier fight; runners are at their normal stand interaction.
+        frame.index = if (role == "attacker") {
+            frame.behaviour.actions.indexOfFirst { it is BotFightPlayer }
+        } else {
+            frame.behaviour.actions.indexOfFirst { it is BotInteractObject && it.id == "castle_wars_${enemy}_banner_stand" }
+        }
+        assertTrue(frame.index >= 0)
+        frame.state = BehaviourState.Running
+        player.mode = PlayerOnPlayerInteract(opponent, "Attack", player)
+
+        until(40, bots) { player.equipped(EquipSlot.Weapon).id != "${enemy}_flag" }
+
+        assertTrue(player.inventory.contains(weapon))
+        assertTrue(player.equipped(EquipSlot.Shield).isEmpty())
+        if (!twoHanded) {
+            assertTrue(player.inventory.contains("rune_kiteshield"))
+            assertTrue(player.inventory.count("bandages_castle_wars") <= 26)
+        } else {
+            assertTrue(player.inventory.count("bandages_castle_wars") <= 27)
+        }
+        assertEquals("taken", lanthus["castle_wars_${enemy}_flag", "safe"])
+        assertTrue(GameObjects.at(stand).any { it.id == "castle_wars_${enemy}_banner_stand_empty" })
+    }
+
+    @Test
+    fun `An attacker scores at an empty own stand when the flag return setting is disabled`() = scoreAtEmptyStand(false)
+
+    @Test
+    fun `An attacker cannot score at an empty own stand when the flag return setting is enabled`() = scoreAtEmptyStand(true)
+
+    private fun scoreAtEmptyStand(returnFlagToCapture: Boolean) {
+        val setting = "castleWars.returnFlagToCapture"
+        val previous = Settings[setting, false]
+        Settings.load(mapOf(setting to returnFlagToCapture.toString()))
+        try {
+            val bots = startGame(ROLES)
+            val (attacker, _, enemy) = bots
+            for (other in bots.drop(1)) {
+                manager.remove(other.bot)
+                other["auto_retaliate"] = false
+            }
+            attacker.inventory.clear()
+            enemy.inventory.clear()
+            assertTrue(CastleWarsFlag.takeFlag(attacker, "zamorak"))
+            assertTrue(CastleWarsFlag.takeFlag(enemy, "saradomin"))
+            attacker.tele(Tile(2428, 3074, 3))
+            val frame = attacker.bot.frames.first()
+            frame.index = frame.behaviour.actions.indexOfFirst { it is BotInteractObject && it.id.startsWith("castle_wars_saradomin_banner_stand") && it.option == "Capture" }
+            assertTrue(frame.index >= 0)
+            frame.state = BehaviourState.Running
+            if (returnFlagToCapture) {
+                tick(15)
+                assertEquals(0, lanthus["castle_wars_saradomin_score", 0])
+                assertEquals("zamorak_flag", attacker.equipped(EquipSlot.Weapon).id)
+            } else {
+                until(40, bots) { lanthus["castle_wars_saradomin_score", 0] == 0 }
+                assertEquals(1, lanthus["castle_wars_saradomin_score", 0])
+                assertEquals("safe", lanthus["castle_wars_zamorak_flag", "taken"])
+            }
+            assertEquals("taken", lanthus["castle_wars_saradomin_flag", "safe"])
+        } finally {
+            Settings.load(mapOf(setting to previous.toString()))
+        }
     }
 
     @Test
