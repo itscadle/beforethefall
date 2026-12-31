@@ -21,6 +21,7 @@ import content.bot.behaviour.activity.BotActivity
 import content.bot.behaviour.condition.BotEnemiesNearby
 import content.bot.behaviour.condition.BotInArea
 import content.bot.behaviour.loadout.LoadoutDefinitions
+import content.bot.behaviour.setup.Resolver
 import content.entity.combat.attacker
 import content.entity.combat.attackers
 import content.entity.combat.hit.directHit
@@ -371,6 +372,88 @@ class CastleWarsBotsTest : WorldTest() {
             defender.tele(Tile(2372, 3130, 1))
         }
         until(600, bots) { lanthus["castle_wars_zamorak_door_health_percent", 100] != 0 }
+    }
+
+    @Test
+    fun `Zamorak attackers breach a Saradomin gate that closed after route selection`() =
+        enterEnemyGate("zamorak", "saradomin", closedAfterPlanning = true)
+
+    @Test
+    fun `Saradomin attackers breach a Zamorak gate that closed after route selection`() =
+        enterEnemyGate("saradomin", "zamorak", closedAfterPlanning = true)
+
+    @Test
+    fun `Zamorak attackers can plan a new crossing of a closed Saradomin gate`() =
+        enterEnemyGate("zamorak", "saradomin", closedAfterPlanning = false)
+
+    @Test
+    fun `Saradomin attackers can plan a new crossing of a closed Zamorak gate`() =
+        enterEnemyGate("saradomin", "zamorak", closedAfterPlanning = false)
+
+    private fun enterEnemyGate(team: String, enemy: String, closedAfterPlanning: Boolean) {
+        val bots = startGame(listOf("castle_wars_${team}_attacker", "castle_wars_${team}_defender", "castle_wars_${enemy}_defender", "castle_wars_${enemy}_defender"))
+        val attacker = bots.first()
+        val owner = bots[2]
+        for (bot in bots) {
+            manager.remove(bot.bot)
+            bot["auto_retaliate"] = false
+        }
+
+        val blueGate = enemy == "saradomin"
+        val outside = if (blueGate) Tile(2426, 3090) else Tile(2372, 3117)
+        val inside = if (blueGate) Tile(2426, 3085) else Tile(2373, 3121)
+        val closedTile = if (blueGate) Tile(2426, 3088) else Tile(2372, 3119)
+        val openedTile = if (blueGate) Tile(2426, 3089) else Tile(2372, 3118)
+        val half = if (blueGate) "l" else "r"
+        val closedId = "castle_wars_${enemy}_main_door_${half}_closed"
+        val openedId = "castle_wars_${enemy}_main_door_${half}_opened"
+        val health = "castle_wars_${enemy}_door_health_percent"
+
+        attacker.tele(outside)
+        owner.tele(inside)
+        val closed = GameObjects.find(closedTile, closedId)
+        assertEquals(1, closed.def(attacker).options!!.indexOf("Attack"), "Native option 2 attacks the opposing gate")
+
+        val world = BotGameWorld()
+        val graph = world.graph
+        val start = (1 until graph.nodeCount).first { graph.tile(it) == outside }
+        val inward = graph.edges(start)!!.filter { graph.endTile(it) == inside }
+        val openCrossing = inward.single { edge ->
+            graph.weight(edge) == 5 && graph.actions(edge).orEmpty().any { it is BotInteractObject && it.option == "Attack" }
+        }
+        val closedCrossing = inward.single { edge ->
+            graph.weight(edge) > 5 && graph.actions(edge).orEmpty().any { it is BotInteractObject && it.option == "Attack" }
+        }
+        assertTrue(inward.any { edge -> graph.actions(edge).orEmpty().any { it is BotInteractObject && it.option == "Open" } }, "Own-team open route remains intact")
+
+        val actions = if (closedAfterPlanning) {
+            owner.objectOption(closed, "Open")
+            until(20, bots) { GameObjects.findOrNull(openedTile, openedId) == null }
+            val planned = graph.actions(openCrossing)!!
+            val attack = planned.first() as BotInteractObject
+            val attackCondition = attack.condition!!
+            assertFalse(attackCondition.check(attacker), "An open gate does not initiate an attack")
+            owner.objectOption(GameObjects.find(openedTile, openedId), "Close")
+            until(20, bots) { GameObjects.findOrNull(closedTile, closedId) == null }
+            assertTrue(attackCondition.check(attacker), "The queued gate action reacts to the real closure")
+            owner.tele(outside.addX(1))
+            assertFalse(attackCondition.check(owner), "Own-cloak bots do not attack their own gate")
+            owner.tele(inside)
+            planned
+        } else {
+            val route = mutableListOf<Int>()
+            assertTrue(world.find(attacker, route, "castle_wars_${enemy}_supplies"))
+            assertTrue(closedCrossing in route, "Closed adjacent gate has a valid direct breach route")
+            graph.actions(closedCrossing)!!
+        }
+
+        manager.add(attacker.bot)
+        attacker.bot.queue(BehaviourFrame(Resolver("gate_crossing_regression", 0, actions = actions)))
+        until(25, bots) { lanthus[health, 100] == 100 }
+        assertTrue(lanthus[health, 100] < 100, "Native ramming damages the gate")
+        until(120, bots) { lanthus[health, 100] != 0 }
+        until(40, bots) { attacker.tile !in Areas["castle_wars_${enemy}_supplies"] }
+        assertEquals(0, lanthus[health, 100])
     }
 
     @Test
