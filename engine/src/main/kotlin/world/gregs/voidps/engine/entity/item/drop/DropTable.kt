@@ -26,8 +26,8 @@ data class DropTable(
      * @param list optional list to add the drop to
      * @param player the player for [ItemDrop.predicate]'s
      */
-    fun roll(maximumRoll: Int = -1, list: MutableList<ItemDrop> = mutableListOf(), player: Player? = null, multiplier: Double = 1.0): MutableList<ItemDrop> {
-        collect(list, player, random(maximumRoll, multiplier), multiplier)
+    fun roll(maximumRoll: Int = -1, list: MutableList<ItemDrop> = mutableListOf(), player: Player? = null, multiplier: Double = 1.0, stopOnEmptySelection: Boolean = false): MutableList<ItemDrop> {
+        collect(list, player, random(maximumRoll, multiplier), multiplier, stopOnEmptySelection)
         return list
     }
 
@@ -43,7 +43,7 @@ data class DropTable(
         return random.nextInt(0, scaled)
     }
 
-    fun collect(list: MutableList<ItemDrop>, player: Player?, roll: Int, multiplier: Double = 1.0): Boolean {
+    fun collect(list: MutableList<ItemDrop>, player: Player?, roll: Int, multiplier: Double = 1.0, stopOnEmptySelection: Boolean = false): Boolean {
         var count = 0
         // Assumes drop rate multipliers should preserve items with the lowest chances when table is full
         val drops = if (multiplier == 1.0) drops else drops.sortedBy { it.chance }
@@ -62,7 +62,11 @@ data class DropTable(
                         continue
                     }
                 }
-                if (drop.collect(list, player, drop.random(-1, multiplier)) && type == TableType.First) {
+                val collected = drop.collect(list, player, drop.random(-1, multiplier), stopOnEmptySelection = stopOnEmptySelection)
+                if (stopOnEmptySelection && drop.chance != -1 && type == TableType.First) {
+                    return collected
+                }
+                if (collected && type == TableType.First) {
                     return true
                 }
             } else if (drop is ItemDrop) {

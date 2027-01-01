@@ -239,9 +239,10 @@ class DropTables {
     private val inventories = listOf("inventory", "worn_equipment", "bank")
 
     private fun ownsItem(player: Player, item: String): Boolean {
+        val ids = item.split(",")
         for (inventory in inventories) {
             val items = player.inventories.inventory(inventory).items
-            if (items.any { wildcardEquals(item, it.id) }) {
+            if (items.any { ids.any { id -> wildcardEquals(id, it.id) } }) {
                 return true
             }
         }

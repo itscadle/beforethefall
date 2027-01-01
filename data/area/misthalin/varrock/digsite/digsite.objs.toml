@@ -9,3 +9,9 @@ examine = "Soil. Dug up!"
 [digdugupsoil3]
 id = 2378
 examine = "Soil. Dug up!"
+
+[digsite_winch_north_east]
+id = 2351
+
+[digsite_rope_north_east]
+id = 2352

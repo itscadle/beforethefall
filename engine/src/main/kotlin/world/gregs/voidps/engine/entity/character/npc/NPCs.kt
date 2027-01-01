@@ -90,11 +90,19 @@ object NPCs :
     }
 
     /** Registers just this NPC; never processes unrelated queued spawns or removals. */
-    fun addNow(id: String, tile: Tile, direction: Direction = Direction.SOUTH): NPC {
+    fun addNow(id: String, tile: Tile, direction: Direction = Direction.SOUTH): NPC = addNow(id, tile, direction, -1)
+
+    fun addNow(id: String, tile: Tile, direction: Direction = Direction.SOUTH, ticks: Int, owner: Player? = null): NPC {
         val def = NPCDefinitions.getOrNull(id) ?: return NPC(id, tile, NPCDefinition.EMPTY)
         val index = index() ?: return NPC(id, tile, NPCDefinition.EMPTY)
         val npc = NPC(id, tile, def, index)
         npc.face(direction)
+        if (ticks > 0) {
+            npc.despawn(ticks)
+        }
+        if (owner != null) {
+            npc["owner"] = owner.accountName
+        }
         if (spawn(npc)) {
             size++
         } else {

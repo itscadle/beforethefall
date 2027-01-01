@@ -1,6 +1,7 @@
 package content.skill.woodcutting
 
 import content.activity.evil_tree.evilTreeMagic
+import content.area.karamja.kharazi_jungle.KharaziJungle
 import content.entity.player.bank.bank
 import content.skill.constitution.drink.jujuBank
 import content.skill.summoning.familiarBoost
@@ -40,6 +41,8 @@ import world.gregs.voidps.type.random
 class Woodcutting(val drops: DropTables) : Script {
 
     private val unbankableLogs = setOf("teak_logs", "mahogany_logs", "arctic_pine_logs", "achey_tree_logs", "eucalyptus_logs")
+
+    private val kharaziTrees = setOf("jungle_tree_2", "jungle_tree_3")
 
     init {
         objectOperate("Chop", handler = ::chopDown)
@@ -107,6 +110,10 @@ class Woodcutting(val drops: DropTables) : Script {
         }
         player.softTimers.stop("woodcutting")
         player.clearAnim()
+        if (target.id in kharaziTrees && !GameObjects.contains(target)) {
+            player.message("You hack your way through the tree.")
+            KharaziJungle.pushThrough(player, target)
+        }
     }
 
     fun tryDropNest(player: Player, ivy: Boolean) {

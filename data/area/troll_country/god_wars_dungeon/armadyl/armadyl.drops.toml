@@ -42,6 +42,8 @@ drops = [
 [kree_arra_tertiary]
 roll = 5000
 drops = [
+    # Elite clues are at least twice as rare as hard ones, the exact rate is an estimate
+    { table = "hard_clue_scroll", chance = 40 },
     { table = "elite_clue_scroll", chance = 20 },
     { id = "long_bone", chance = 12 },
     { id = "curved_bone" },
@@ -53,6 +55,8 @@ drops = [
     { table = "armadyl_bodyguard_primary" },
     { table = "armadyl_bodyguard_secondary" },
     { table = "hard_clue_scroll", roll = 128 },
+    # Known to be very low, exact rate estimated in #1497
+    { table = "elite_clue_scroll", roll = 500 },
 ]
 
 [armadyl_bodyguard_primary]
