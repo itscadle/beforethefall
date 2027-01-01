@@ -56,7 +56,8 @@ object Target {
             }
             // The guild's ownership, defender and paid-entry checks apply to a
             // controlled familiar too; otherwise it could bypass a player-only check.
-            if (source is NPC && source.ownerIndex != -1 &&
+            if (source is NPC &&
+                source.ownerIndex != -1 &&
                 (target.id.startsWith("animated_") && target.id.endsWith("_armour") || target.id.startsWith("cyclopse_") || target.id == "cyclossus")
             ) {
                 val owner = Players.indexed(source.ownerIndex) ?: return false
