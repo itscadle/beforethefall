@@ -17,3 +17,11 @@ id = 2831
 
 [gu_tanoth_battlement]
 id = 2832
+
+[cave_entrance_feldip_hills]
+id = 2811
+examine = "I think I can squeeze through here..."
+
+[ladder_down_gu_tanoth]
+id = 2812
+examine = "This leads downwards."
