@@ -118,8 +118,11 @@ data object BotPohHosting : BotAction {
             player["poh_bomber_task"] = reserved
         }
         val task = player["poh_bomber_task", seed % 6]
-        val combatOutfit = COMBAT_OUTFITS[(seed / 6) % COMBAT_OUTFITS.size]
-        val dharok = guest && (reserved != null || task >= 3 && combatOutfit[EquipSlot.Weapon] == "dharoks_greataxe")
+        val outfitIndex = (seed / 6) % COMBAT_OUTFITS.size
+        val selectedOutfit = COMBAT_OUTFITS[outfitIndex]
+        // Only the two reserved guests wear Dharok; keep the other seeded roles intact.
+        val combatOutfit = if (selectedOutfit == DHAROK_OUTFIT) COMBAT_OUTFITS[(outfitIndex + 1) % COMBAT_OUTFITS.size] else selectedOutfit
+        val dharok = guest && reserved != null
         val dungeonBomber = dharok && task >= 4
         val combat = if (host) {
             99
@@ -173,7 +176,9 @@ data object BotPohHosting : BotAction {
                 if (ItemDefinitions.getOrNull(cape) != null) set(EquipSlot.Cape.index, botItem(cape, 1))
             }
         }
-        if (guest) player["auto_retaliate"] = true
+        // The roaming specialist searches for players rather than being pinned by
+        // an auto-retaliation loop with dungeon guards. Guards can still damage him.
+        if (guest) player["auto_retaliate"] = !dungeonBomber
         if (guest && task >= 3) {
             val main = outfit[EquipSlot.Weapon]
             val (special, energy) = SPECIAL_WEAPONS[(seed / 6 / COMBAT_OUTFITS.size) % SPECIAL_WEAPONS.size]
@@ -423,6 +428,9 @@ data object BotPohHosting : BotAction {
             player.clear("poh_rack_dialogue")
             player.clear("poh_ring_pursuit")
             player.clear("poh_bomber_armed")
+            player.clear("poh_bomber_patrol_until")
+            player.clear("poh_bomber_patrol_halls")
+            player.clear("poh_bomber_patrol_tile")
             player.clear("poh_chat_opponent")
             player.clear("poh_question_until")
             player.clear("poh_trap_stand")
@@ -461,7 +469,8 @@ data object BotPohHosting : BotAction {
             player.tile.y - player.tile.zone.tile.y in 2..5
         // A trapped visitor must escape the actual cage (or die safely), never time out through its bars.
         val inRingFight = player["house_ring", ""] == "combat" && (player.mode as? CombatMovement)?.target is Player
-        if ((!trapped && !inRingFight && player["poh_visit_until", 0] <= tick) || (task < 3 && !social && player.inventory.count("dragon_bones") == 0)) {
+        val roamingBombFight = player["poh_bomber_task", -1] == 4 && player["house_dungeon_pvp", false] && (player.mode as? CombatMovement)?.target is Player
+        if ((!trapped && !inRingFight && !roamingBombFight && player["poh_visit_until", 0] <= tick) || (task < 3 && !social && player.inventory.count("dragon_bones") == 0)) {
             // The normal house leave operation handles instances, challenge state and owned items.
             player.leaveHouse()
             player["poh_return"] = tick + 8 + random.nextInt(18)
@@ -523,8 +532,9 @@ data object BotPohHosting : BotAction {
             objects(base, HousePartyLayout.entrance).firstOrNull { it.id == "dungeon_entrance" }?.let { interact(player, it, "Enter", world) }
             return
         }
-        if (dungeon && !player.contains("poh_bomber_task") && seed / 6 % 3 == 0) {
-            hallFight(player, host, base, world)
+        val wrathBomber = player["poh_bomber_task", -1] == 4
+        if (dungeon && ((wrathBomber && bomberPatrolHalls(player)) || (!player.contains("poh_bomber_task") && seed / 6 % 3 == 0))) {
+            hallFight(player, host, base, world, roamingBomber = wrathBomber)
             return
         }
         val position = if (dungeon) HousePartyLayout.dungeonRing else HousePartyLayout.groundRing
@@ -590,7 +600,7 @@ data object BotPohHosting : BotAction {
         val target = fighters.filter { candidate ->
             (
                 (candidate.isBot && candidate.bot.role == "poh_guest" && availableRingOpponent(player, candidate, fighters)) ||
-                    (!candidate.isBot && seed / 6 % 5 == 0 && fighters.count { it.isBot && (it.mode as? CombatMovement)?.target === candidate } < 2)
+                    (!candidate.isBot && (wrathBomber || seed / 6 % 5 == 0) && fighters.count { it.isBot && (it.mode as? CombatMovement)?.target === candidate } < 2)
                 ) &&
                 Target.attackable(player, candidate, message = false)
         }.minWithOrNull(
@@ -616,6 +626,7 @@ data object BotPohHosting : BotAction {
             base == null ||
             task < 3 ||
             (task >= 4 && !player.contains("poh_bomber_task") && seed / 6 % 3 == 0) ||
+            (player["poh_bomber_task", -1] == 4 && player["poh_bomber_patrol_halls", false]) ||
             player.tile.zone != roomZone(base, ring) ||
             player["house_ring", ""] == "combat"
         ) {
@@ -796,7 +807,16 @@ data object BotPohHosting : BotAction {
             target.houseOwner() !== host ||
             !player["house_dungeon_pvp", false] ||
             !target["house_dungeon_pvp", false] ||
-            player.tile.zone != target.tile.zone
+            (
+                player.tile.zone != target.tile.zone &&
+                    !(
+                        player["poh_bomber_task", -1] == 4 &&
+                            player.tile.level == target.tile.level &&
+                            target["house_ring", ""] != "combat" &&
+                            player.tile.distanceTo(target.tile) <= 12 &&
+                            (pending != null || player["house_ring", ""] == "combat")
+                        )
+                )
         ) {
             player.clear("poh_ring_pursuit")
             return false
@@ -832,7 +852,12 @@ data object BotPohHosting : BotAction {
         val ropes = player.tile.zone.toCuboid().flatMap { GameObjects.at(it) }.filter {
             it.id == "combat_ring" && it.def(player).options?.contains("Climb-over") == true
         }
-        val rope = ropes.minByOrNull { player.tile.distanceTo(it.tile) } ?: return false
+        // A roaming fighter exits via a straight rope: a nearest corner can have
+        // a diagonal landing the ordinary wall interaction cannot reach.
+        val choices = if (inside && player["poh_bomber_task", -1] == 4) ropes.filter { it.shape == ObjectShape.WALL_STRAIGHT }.ifEmpty { ropes } else ropes
+        val rope = choices.minByOrNull { rope ->
+            if (inside && player["poh_bomber_task", -1] == 4) player.tile.distanceTo(rope.tile.add(rope.direction().rotate(-2))) else player.tile.distanceTo(rope.tile)
+        } ?: return false
         if (inside) {
             val landing = rope.tile.add(rope.direction().rotate(if (rope.shape == ObjectShape.WALL_STRAIGHT) -2 else -1))
             if (player.tile != landing) {
@@ -844,29 +869,70 @@ data object BotPohHosting : BotAction {
         return true
     }
 
-    private fun hallFight(player: Player, host: Player, base: world.gregs.voidps.type.Zone, world: BotWorld) {
+    /** Alternate ring bouts with hall patrols on uneven intervals, never interrupting an active fight. */
+    private fun bomberPatrolHalls(player: Player): Boolean {
+        val tick = GameLoop.tick
+        val until = player["poh_bomber_patrol_until", 0]
+        if (until == 0 || tick >= until) {
+            player["poh_bomber_patrol_halls"] = until != 0 && !player["poh_bomber_patrol_halls", false]
+            player["poh_bomber_patrol_until"] = tick + 35 + random.nextInt(46)
+            player.clear("poh_bomber_patrol_tile")
+        }
+        return player["poh_bomber_patrol_halls", false]
+    }
+
+    private fun hallFight(player: Player, host: Player, base: world.gregs.voidps.type.Zone, world: BotWorld, roamingBomber: Boolean = false) {
         if (!player["house_dungeon_pvp", false]) return
         if (player["house_ring", ""] == "combat" && crossRing(player, true, world)) return
         val attack = player.options.indexOf("Attack")
         if (attack < 0) return
-        val target = Players.filter {
+        val targets = Players.filter {
             it !== player &&
                 !it.dead &&
                 it.houseOwner() === host &&
                 it.tile.level == player.tile.level &&
                 it["house_dungeon_pvp", false] &&
-                it["house_ring", ""] != "combat" &&
+                (it["house_ring", ""] != "combat" || (roamingBomber && player.tile.zone == it.tile.zone)) &&
                 it.tile.distanceTo(player.tile) <= 7 &&
                 Target.attackable(player, it, message = false)
         }.filter { candidate ->
             candidate.isBot || Players.count { it.isBot && (it.mode as? CombatMovement)?.target === candidate } < 2
-        }.minWithOrNull(compareBy({ it.isBot }, { it.tile.distanceTo(player.tile) }))
+        }
+        val target = if (roamingBomber) {
+            targets.sortedBy { it.tile.distanceTo(player.tile) }.take(3).randomOrNull(random)
+        } else {
+            targets.minWithOrNull(compareBy({ it.isBot }, { it.tile.distanceTo(player.tile) }))
+        }
         if (target != null) {
+            if (roamingBomber && target["house_ring", ""] == "combat") {
+                player["poh_ring_pursuit"] = target.accountName
+                player["poh_ring_pursuit_until"] = GameLoop.tick + 35
+                player["poh_ring_pursuit_next"] = GameLoop.tick
+                if (pursueAcrossRing(player, host, world)) return
+            }
             world.execute(player, InteractPlayer(target.index, attack))
             return
         }
-        val rooms = HousePartyLayout.rooms.filter { it.id == "dungeon_junction" || it.id == "oubliette" }
-        val zone = roomZone(base, rooms[(player.accountName.hashCode().absoluteValue / 6 + GameLoop.tick / 30) % rooms.size].position)
+        val rooms = HousePartyLayout.rooms.filter {
+            it.id == "dungeon_junction" ||
+                (!roamingBomber && it.id == "oubliette") ||
+                (roamingBomber && it.level == HouseGrid.DUNGEON_LEVEL && it.id in setOf("dungeon_stairs", "combat_room"))
+        }
+        val chosen = if (roamingBomber) {
+            val previous = player.get<Tile>("poh_bomber_patrol_tile")
+            if (previous != null && player.tile != previous) {
+                previous.zone
+            } else {
+                val zones = rooms.map { roomZone(base, it.position) }
+                val adjacent = zones.filter { it != player.tile.zone && it.tile.distanceTo(player.tile.zone.tile) == 8 }
+                (adjacent.ifEmpty { zones.filter { it != player.tile.zone } }).randomOrNull(random) ?: player.tile.zone
+            }
+        } else {
+            roomZone(base, rooms[(player.accountName.hashCode().absoluteValue / 6 + GameLoop.tick / 30) % rooms.size].position)
+        }
+        val zone = chosen
+        val stand = zone.toCuboid().filter { isFloorFree(it) }.minByOrNull { it.distanceTo(zone.tile.add(1, 1)) } ?: return
+        if (roamingBomber) player["poh_bomber_patrol_tile"] = stand
         val blocked = player.tile.zone.toCuboid().flatMap { GameObjects.at(it) }
             .filter { it.id.startsWith("poh_dungeon_") && it.id.endsWith("_closed") }
             .minByOrNull { it.tile.distanceTo(zone.tile.add(3, 3)) }
@@ -874,7 +940,6 @@ data object BotPohHosting : BotAction {
             interact(player, blocked, "Force", world)
             return
         }
-        val stand = zone.toCuboid().filter { isFloorFree(it) }.minByOrNull { it.distanceTo(zone.tile.add(1, 1)) } ?: return
         if (player.tile != stand) player.walkTo(stand)
     }
 

@@ -215,6 +215,8 @@ class HousePartyBotsTest : WorldTest() {
                 val members = manager.bots.filter { it.allocation == allocation }
                 assertEquals(60, members.size, "Actual allocation $allocation")
                 assertEquals(listOf(3, 4), members.mapNotNull { it.player.get<Int>("poh_bomber_task") }.sorted())
+                assertEquals(listOf("retribution", "wrath"), members.mapNotNull { it.player.get<String>("poh_death_prayer") }.sorted())
+                assertEquals(2, members.count { it.player.equipped(EquipSlot.Weapon).id.startsWith("dharoks_greataxe") })
                 val rackWeapons = members.mapNotNull { it.player.get<String>("poh_fun_weapon") }
                 assertEquals(2, rackWeapons.size, "Only two guests should be rack fighters.")
                 assertTrue(rackWeapons.contains("wooden_sword") && rackWeapons.any { it.startsWith("boxing_gloves") })
@@ -925,6 +927,8 @@ class HousePartyBotsTest : WorldTest() {
 
     @Test
     fun `Prepared Dharok guest has native low life point damage bonus including worn degraded gear`() {
+        settings.setProperty("bots.poh.enabled", "true")
+        settings.setProperty("bots.poh.rimmington.count", "60")
         val name = (0..200).map { "dhbomber$it" }.first {
             val seed = it.hashCode().absoluteValue
             seed % 6 == 3 && seed / 6 % 14 == 9
@@ -969,6 +973,8 @@ class HousePartyBotsTest : WorldTest() {
             assertTrue(maxDamage() < low)
         } finally {
             ownerCleanup(guest)
+            settings.setProperty("bots.poh.rimmington.count", "0")
+            settings.setProperty("bots.poh.enabled", "false")
         }
     }
 
@@ -1111,10 +1117,18 @@ class HousePartyBotsTest : WorldTest() {
                     }
                 }
                 assertEquals(setOf(0, 1), reached, "$location must have an upstairs Retribution and a downstairs Wrath guest")
-                val ordinary = member(location, "poh_guest", (0..200).map { "${location.take(3)}ordinary$it" }.first { it.hashCode().absoluteValue % 6 < 3 }).also(guests::add)
+                val ordinary = member(
+                    location,
+                    "poh_guest",
+                    (0..500).map { "${location.take(3)}ordinary$it" }.first {
+                        val seed = it.hashCode().absoluteValue
+                        seed % 6 >= 3 && seed / 6 % 14 == 9
+                    },
+                ).also(guests::add)
                 act(ordinary)
                 assertFalse(ordinary.player.contains("poh_bomber_task"))
                 assertFalse(ordinary.player.contains("poh_death_prayer"))
+                assertFalse(ordinary.player.equipped(EquipSlot.Weapon).id.startsWith("dharoks_greataxe"))
                 val departed = guests.removeAt(0)
                 ownerCleanup(departed)
                 val replacement = member(location, "poh_guest", "${location.take(3)}replacement").also(guests::add)
@@ -1129,6 +1143,101 @@ class HousePartyBotsTest : WorldTest() {
             }
         }
     }
+
+    @Test
+    fun `Wrath bomber patrols halls and pursues a player through the native rope`() {
+        settings.setProperty("bots.poh.enabled", "true")
+        settings.setProperty("bots.poh.rimmington.count", "60")
+        val host = member("rimmington", "poh_host")
+        val upstairs = member("rimmington", "poh_guest", "wrath_test_up")
+        val guest = member("rimmington", "poh_guest", "wrath_test_down")
+        val human = createPlayer(Tables.tile("house_locations.rimmington.exit"), "wrath_test_human")
+        try {
+            act(host)
+            act(upstairs)
+            act(guest)
+            val player = guest.player
+            assertEquals(4, player["poh_bomber_task", -1])
+            val base = assertNotNull(host.player.houseBase())
+            val zone = roomZone(base, HousePartyLayout.dungeonRing)
+            val rope = zone.toCuboid().flatMap { GameObjects.at(it) }.first { it.id == "combat_ring" && it.shape == ObjectShape.WALL_STRAIGHT }
+            val inside = rope.tile.add(rope.direction().rotate(-2))
+            val outside = rope.tile
+            val instance = assertNotNull(host.player.instance())
+            human.joinInstance(instance)
+            human.tele(human.arrival(host.player, instance))
+            human.tele(inside)
+            human["house_ring"] = "combat"
+            human["house_dungeon_pvp"] = true
+            human["in_pvp"] = true
+            human.options.set(1, "Attack")
+            human.levels.set(Skill.Constitution, 990)
+            player.tele(outside)
+            player["house_dungeon_pvp"] = true
+            player["in_pvp"] = true
+            player.options.set(1, "Attack")
+            player["poh_bomber_patrol_halls"] = true
+            player["poh_bomber_patrol_until"] = GameLoop.tick + 200
+            player["poh_visit_until"] = GameLoop.tick + 200
+            player.mode = EmptyMode
+            player.steps.clear()
+            var resumed = false
+            repeat(35) {
+                act(guest)
+                tick()
+                resumed = resumed || (player["house_ring", ""] == "combat" && (player.mode as? CombatMovement)?.target === human)
+            }
+            assertTrue(resumed, "The roaming bomber must select a target in the ring and use the real rope.")
+            // A new, idle patrol chooses a point outside the ring rather than teleporting.
+            human.leaveHouse()
+            player.mode = EmptyMode
+            player.steps.clear()
+            player["poh_bomber_patrol_halls"] = true
+            player["poh_bomber_patrol_until"] = GameLoop.tick + 200
+            var leftRing = false
+            var chosePatrol = false
+            var reachedHall = false
+            val trace = mutableListOf<String>()
+            repeat(60) {
+                act(guest)
+                tick()
+                leftRing = leftRing || player["house_ring", ""] != "combat"
+                chosePatrol = chosePatrol || player.get<world.gregs.voidps.type.Tile>("poh_bomber_patrol_tile") != null
+                reachedHall = reachedHall || (player.houseOwner() === host.player && player.tile.level == base.level && player.tile.zone != zone)
+                if (it % 5 == 0) trace.add("tick=${GameLoop.tick} tile=${player.tile} flag=${player["house_dungeon_pvp", false]} ring=${player["house_ring", ""]} mode=${player.mode} target=${(player.mode as? CombatMovement)?.target} dead=${player.dead} delayed=${player.delayed} patrol=${player.get<world.gregs.voidps.type.Tile>("poh_bomber_patrol_tile")}")
+            }
+            assertTrue(leftRing, "An idle Wrath bomber should leave the ring to patrol: $trace")
+            assertTrue(chosePatrol, "The hall patrol should choose a reachable-room destination: $trace")
+            assertTrue(reachedHall, "The patrol should reach another dungeon room: $trace")
+            // Once out in the halls, only an eligible same-house player is a target.
+            human.joinInstance(instance)
+            human.tele(human.arrival(host.player, instance))
+            human.tele(player.tile)
+            human.clear("house_dungeon_pvp")
+            human.clear("in_pvp")
+            player.mode = EmptyMode
+            player.steps.clear()
+            act(guest)
+            assertFalse((player.mode as? CombatMovement)?.target === human)
+            human["house_dungeon_pvp"] = true
+            human["in_pvp"] = true
+            human.options.set(1, "Attack")
+            human.levels.set(Skill.Constitution, 990)
+            player.mode = EmptyMode
+            player.steps.clear()
+            act(guest)
+            tickIf(5) { (player.mode as? CombatMovement)?.target !== human }
+            assertEquals(human, (player.mode as? CombatMovement)?.target, "The roaming bomber should initiate a fight with an eligible human in the halls.")
+        } finally {
+            human.leaveHouse()
+            ownerCleanup(guest)
+            ownerCleanup(upstairs)
+            ownerCleanup(host)
+            settings.setProperty("bots.poh.rimmington.count", "0")
+            settings.setProperty("bots.poh.enabled", "false")
+        }
+    }
+
     private fun ownerCleanup(bot: Bot) {
         bot.player.leaveHouse()
         get<BotManager>().remove(bot)
