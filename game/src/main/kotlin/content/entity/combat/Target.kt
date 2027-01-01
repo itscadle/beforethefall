@@ -54,6 +54,14 @@ object Target {
             if (source is Player && !CombatApi.canAttack(source, target)) {
                 return false
             }
+            // The guild's ownership, defender and paid-entry checks apply to a
+            // controlled familiar too; otherwise it could bypass a player-only check.
+            if (source is NPC && source.ownerIndex != -1 &&
+                (target.id.startsWith("animated_") && target.id.endsWith("_armour") || target.id.startsWith("cyclopse_") || target.id == "cyclossus")
+            ) {
+                val owner = Players.indexed(source.ownerIndex) ?: return false
+                if (!CombatApi.canAttack(owner, target)) return false
+            }
             if (source is Player && target.ownerIndex == source.index) {
                 if (message) source.message("You can't attack your own familiar.")
                 return false

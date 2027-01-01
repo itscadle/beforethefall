@@ -3,6 +3,7 @@ package content.area.asgarnia.burthorpe.warriors_guild
 import FakeRandom
 import WorldTest
 import containsMessage
+import content.entity.combat.Target
 import content.entity.combat.hit.directHit
 import content.entity.player.bank.bank
 import content.entity.player.effect.energy.runEnergy
@@ -595,6 +596,8 @@ internal class WarriorsGuildTest : WorldTest() {
         assertEquals(player, armour.owner)
         assertFalse(CombatApi.canAttack(stranger, armour))
         assertTrue(CombatApi.canAttack(player, armour))
+        val familiar = createNPC("spirit_wolf_familiar_combat", stranger.tile) { it.ownerIndex = stranger.index }
+        assertFalse(Target.attackable(familiar, armour, message = false))
         assertEquals(pieces.joinToString(","), player.get<String>(ArmourAnimator.ARMOUR_HELD))
 
         Despawn.player(player)
