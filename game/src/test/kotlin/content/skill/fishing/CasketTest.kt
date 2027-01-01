@@ -3,6 +3,7 @@ package content.skill.fishing
 import WorldTest
 import equipItem
 import org.junit.jupiter.api.Test
+import world.gregs.voidps.engine.data.Settings
 import world.gregs.voidps.engine.inv.add
 import world.gregs.voidps.engine.inv.inventory
 import world.gregs.voidps.type.Tile
@@ -29,6 +30,16 @@ class CasketTest : WorldTest() {
 
     @Test
     fun `Casket isn't empty for players already on a trail`() {
+        assertBlockedClueReroll(1.0, "coins")
+    }
+
+    @Test
+    fun `Casket rerolls blocked clue at native boosted drop rate`() {
+        assertBlockedClueReroll(10.0, "uncut_sapphire")
+    }
+
+    private fun assertBlockedClueReroll(multiplier: Double, expected: String) {
+        Settings.load(mapOf("world.itemDropRate" to multiplier.toString()))
         var first = true
         setRandom(object : Random() {
             override fun nextBits(bitCount: Int) = 0
@@ -46,7 +57,7 @@ class CasketTest : WorldTest() {
 
         assertFalse(first)
         assertFalse(player.inventory.contains("casket"))
-        assertTrue(player.inventory.contains("coins"))
+        assertTrue(player.inventory.contains(expected))
         assertEquals(1, player.inventory.items.count { it.id.startsWith("clue_scroll_") })
         assertTrue(player.inventory.contains("clue_scroll_easy"))
     }

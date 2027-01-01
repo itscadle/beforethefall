@@ -2,6 +2,16 @@
 type = "all"
 drops = [
     { table = "cyclops_drop_table" },
+    { table = "hard_clue_scroll", roll = 170 },
+    { table = "warriors_guild_defenders", variable = "warriors_guild_cyclops_paid", equals = true, default = false },
+]
+
+# Level 56 and 76 cyclopes use distinct clue tiers (2010-12-09 discussion on RuneScape Wiki).
+[warriors_guild_cyclops_medium_drop_table]
+type = "all"
+drops = [
+    { table = "cyclops_drop_table" },
+    { table = "medium_clue_scroll", roll = 170 },
     { table = "warriors_guild_defenders", variable = "warriors_guild_cyclops_paid", equals = true, default = false },
 ]
 

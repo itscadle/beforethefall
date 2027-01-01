@@ -150,6 +150,39 @@ internal class DropTableTest {
     }
 
     @Test
+    fun `Selected sub-table rolling nothing doesn't fall through to the next drop`() {
+        setRandom(object : Random() {
+            override fun nextBits(bitCount: Int): Int = 0
+            override fun nextInt(from: Int, until: Int) = until - 1
+        })
+        val inSubTable = drop("a", 1)
+        val next = drop("b", 5)
+        val subTable = DropTable(TableType.First, 2, listOf(inSubTable), 5)
+        val root = DropTable(TableType.First, 10, listOf(subTable, next), 1)
+
+        val list = mutableListOf<ItemDrop>()
+        root.collect(list, null, 0)
+
+        assertTrue(list.isEmpty())
+    }
+
+    @Test
+    fun `Selected empty sub-table doesn't prevent separate all-table drops at a boosted rate`() {
+        setRandom(object : Random() {
+            override fun nextBits(bitCount: Int): Int = 0
+            override fun nextInt(from: Int, until: Int) = until - 1
+        })
+        val subTable = DropTable(TableType.First, 10, listOf(drop("a", 1)), 1)
+        val guaranteed = drop("bones", 1)
+        val root = DropTable(TableType.All, 1, listOf(subTable, guaranteed), 1)
+        val drops = mutableListOf<ItemDrop>()
+
+        root.collect(drops, null, 0, multiplier = 2.0)
+
+        assertEquals(listOf(guaranteed), drops)
+    }
+
+    @Test
     fun `Roll a random item`() {
         setRandom(object : Random() {
             override fun nextBits(bitCount: Int): Int = 2

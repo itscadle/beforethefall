@@ -86,7 +86,7 @@ slayer_xp = 55.0
 categories = ["hill_giants"]
 respawn_delay = 30
 examine = "A one-eyed man eater."
-drop_table = "warriors_guild_cyclops"
+drop_table = "warriors_guild_cyclops_medium"
 combat_def = "cyclops"
 
 [cyclopse_club_lepard]
@@ -94,7 +94,7 @@ id = 4291
 clone = "cyclopse_hammer_steel"
 hitpoints = 750
 def = 26
-drop_table = "warriors_guild_cyclops"
+drop_table = "warriors_guild_cyclops_medium"
 combat_def = "cyclops"
 
 [cyclopse_club]
@@ -104,7 +104,7 @@ hitpoints = 750
 att = 47
 str = 50
 def = 26
-drop_table = "warriors_guild_cyclops"
+drop_table = "warriors_guild_cyclops_medium"
 combat_def = "cyclops"
 
 [cyclopse_club_mohawk]
