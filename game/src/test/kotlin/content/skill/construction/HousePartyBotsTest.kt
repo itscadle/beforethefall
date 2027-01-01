@@ -1,6 +1,8 @@
 package content.skill.construction
 
+import FakeRandom
 import WorldTest
+import content.area.wilderness.inSingleCombat
 import content.bot.Bot
 import content.bot.BotManager
 import content.bot.allocation.BotSpawns
@@ -8,8 +10,13 @@ import content.bot.allocation.BotWeightedSpawn
 import content.bot.behaviour.BehaviourFrame
 import content.bot.behaviour.BotGameWorld
 import content.bot.behaviour.action.BotPohHosting
+import content.entity.combat.attacker
+import content.entity.combat.damageDealers
 import content.entity.combat.hit.Damage
 import content.entity.combat.hit.Hit
+import content.entity.combat.hit.hit
+import content.entity.combat.target
+import content.entity.combat.underAttack
 import content.entity.player.combat.special.specialAttack
 import content.entity.player.combat.special.specialAttackEnergy
 import content.quest.instance
@@ -24,6 +31,8 @@ import content.skill.construction.HouseGrid.roomZone
 import content.skill.construction.HouseHotspots.houseFurniture
 import content.skill.construction.HouseRooms.houseRoomIds
 import content.skill.construction.HouseRooms.houseRoomPositions
+import content.skill.prayer.PrayerConfigs
+import content.skill.prayer.getActivePrayerVarKey
 import content.social.chat.ChatHistory
 import objectOption
 import org.junit.jupiter.api.Test
@@ -37,6 +46,8 @@ import world.gregs.voidps.engine.entity.character.move.tele
 import world.gregs.voidps.engine.entity.character.player.equip.equipped
 import world.gregs.voidps.engine.entity.character.player.name
 import world.gregs.voidps.engine.entity.character.player.skill.Skill
+import world.gregs.voidps.engine.entity.character.player.skill.level.Level
+import world.gregs.voidps.engine.entity.character.player.skill.level.PlayerLevels
 import world.gregs.voidps.engine.entity.item.Item
 import world.gregs.voidps.engine.entity.obj.GameObject
 import world.gregs.voidps.engine.entity.obj.GameObjects
@@ -49,6 +60,7 @@ import world.gregs.voidps.engine.inv.inventory
 import world.gregs.voidps.network.client.instruction.ChatPublic
 import world.gregs.voidps.network.login.protocol.visual.update.player.EquipSlot
 import world.gregs.voidps.type.Direction
+import world.gregs.voidps.type.setRandom
 import kotlin.math.absoluteValue
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -907,6 +919,132 @@ class HousePartyBotsTest : WorldTest() {
         }
     }
 
+    @Test
+    fun `Prepared Dharok guest has native low life point damage bonus including worn degraded gear`() {
+        val name = (0..200).map { "dhbomber$it" }.first {
+            val seed = it.hashCode().absoluteValue
+            seed % 6 >= 3 && seed / 6 % 14 == 9
+        }
+        val guest = member("rimmington", "poh_guest", name)
+        val target = createPlayer(emptyTile)
+        try {
+            val player = guest.player
+            player.experience.player = player
+            player.levels.link(player, PlayerLevels(player.experience))
+            act(guest)
+            val fullLife = player.levels.getMax(Skill.Constitution)
+            assertTrue(fullLife in 700..990)
+            assertTrue(player["dharoks_set_effect", false])
+            assertEquals("retribution", player["poh_death_prayer", ""])
+            val gear = mapOf(
+                EquipSlot.Weapon to "dharoks_greataxe",
+                EquipSlot.Hat to "dharoks_helm",
+                EquipSlot.Chest to "dharoks_platebody",
+                EquipSlot.Legs to "dharoks_platelegs",
+            )
+            fun maxDamage(): Int {
+                val weapon = player.equipped(EquipSlot.Weapon)
+                val raw = Damage.maximum(player, target, "slash", weapon)
+                return Damage.modify(player, target, "slash", raw, weapon, "")
+            }
+            for ((slot, id) in gear) {
+                assertTrue(player.equipped(slot).id.startsWith(id))
+            }
+            player.levels.set(Skill.Constitution, fullLife)
+            val full = maxDamage()
+            player.levels.set(Skill.Constitution, 10)
+            val low = maxDamage()
+            assertTrue(full > 0 && low > full, "Dharok guest at $fullLife max/10 current LP: full $full, low $low")
+            for ((slot, id) in gear) {
+                player.equipment.transaction { set(slot.index, Item("${id}_25")) }
+                assertTrue(player["dharoks_set_effect", false], "Degraded $id breaks the full-set effect")
+            }
+            assertEquals(low, maxDamage())
+            player.equipment.clear(EquipSlot.Hat.index)
+            assertFalse(player["dharoks_set_effect", false])
+            assertTrue(maxDamage() < low)
+        } finally {
+            ownerCleanup(guest)
+        }
+    }
+
+    @Test
+    fun `A bomber killed by a human in the main floor combat ring damages its opponent after death`() {
+        val host = member("rimmington", "poh_host")
+        val spawn = Tables.tile("house_locations.rimmington.exit")
+        val bomber = createPlayer(spawn, "death_prayer_bot")
+        val human = createPlayer(spawn, "death_prayer_human")
+        try {
+            act(host)
+            val instance = assertNotNull(host.player.instance())
+            val base = assertNotNull(host.player.houseBase())
+            val zone = roomZone(base, HousePartyLayout.groundRing)
+            val rope = zone.toCuboid().flatMap { GameObjects.at(it) }.first { it.id == "combat_ring" && it.shape == ObjectShape.WALL_STRAIGHT }
+            // Enter the actual house and use the same native climb-over action as live guests.
+            for (player in listOf(bomber, human)) {
+                player.joinInstance(instance)
+                player.tele(player.arrival(host.player, instance))
+                player.tele(rope.tile)
+                tick()
+                player.objectOption(rope, "Climb-over")
+                tick(8)
+                assertEquals("combat", player["house_ring", ""])
+                assertTrue(player.inSingleCombat)
+                player.experience.player = player
+                player.levels.link(player, PlayerLevels(player.experience))
+                player.experience.set(Skill.Constitution, Level.experience(Skill.Constitution, 99))
+                player.levels.set(Skill.Constitution, 990)
+                player["auto_retaliate"] = false
+            }
+            val adjacent = Direction.cardinal.map { human.tile.add(it) }.first {
+                GameObjects.at(it).any { obj -> obj.shape == ObjectShape.GROUND_DECOR && (obj.id.startsWith("combat_ring") || obj.id.startsWith("combat_mat")) }
+            }
+            bomber.tele(adjacent)
+            tick()
+            assertEquals("combat", bomber["house_ring", ""])
+            assertEquals(1, human.tile.distanceTo(bomber.tile))
+
+            val bot = Bot(bomber)
+            bot.allocation = "poh_hosting_rimmington"
+            bot.role = "poh_guest"
+            bomber["bot"] = bot
+            bomber.experience.set(Skill.Prayer, Level.experience(Skill.Prayer, 99))
+            bomber.levels.set(Skill.Prayer, 99)
+            bomber[PrayerConfigs.PRAYERS] = "normal"
+            bomber.addVarbit(bomber.getActivePrayerVarKey(), "retribution", refresh = false)
+            setRandom(object : FakeRandom() {
+                override fun nextInt(until: Int) = until - 1
+            })
+
+            bomber.playerOption(human, "Attack")
+            tick()
+            assertEquals(human, bomber.target)
+            human.playerOption(bomber, "Attack")
+            tick()
+            assertEquals(human, bomber.attacker)
+            assertTrue(bomber.underAttack)
+
+            human.damageDealers.clear()
+            val before = human.levels.get(Skill.Constitution)
+            bomber.levels.set(Skill.Constitution, 1)
+            human.hit(bomber, offensiveType = "crush", damage = 1)
+            tickIf(5) { !bomber.dead }
+            tickIf(5) { !bomber.contains("death_tile") }
+            assertTrue(bomber.dead)
+            assertTrue(human.damageDealers.getOrDefault(bomber, 0) > 0, "Adjacent human must take the dead bomber's Retribution damage")
+            assertTrue(human.levels.get(Skill.Constitution) < before)
+            val exit = assertNotNull(bomber.get<world.gregs.voidps.type.Tile>("house_ring_exit"))
+            tick(6)
+            assertFalse(bomber.dead)
+            assertEquals(exit, bomber.tile)
+            assertEquals(host.player, bomber.houseOwner())
+        } finally {
+            bomber.clear("bot")
+            bomber.leaveHouse()
+            human.leaveHouse()
+            ownerCleanup(host)
+        }
+    }
     private fun ownerCleanup(bot: Bot) {
         bot.player.leaveHouse()
         get<BotManager>().remove(bot)

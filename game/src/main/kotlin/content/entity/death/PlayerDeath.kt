@@ -32,6 +32,7 @@ import world.gregs.voidps.engine.client.message
 import world.gregs.voidps.engine.data.Settings
 import world.gregs.voidps.engine.data.definition.Areas
 import world.gregs.voidps.engine.data.definition.ItemDefinitions
+import world.gregs.voidps.engine.data.definition.NPCDefinitions
 import world.gregs.voidps.engine.entity.character.Character
 import world.gregs.voidps.engine.entity.character.Death
 import world.gregs.voidps.engine.entity.character.jingle
@@ -51,11 +52,14 @@ import world.gregs.voidps.engine.map.Spiral
 import world.gregs.voidps.engine.queue.strongQueue
 import world.gregs.voidps.engine.timer.toTicks
 import world.gregs.voidps.type.Direction
+import world.gregs.voidps.type.Distance
 import world.gregs.voidps.type.Tile
+import world.gregs.voidps.type.Zone
 import world.gregs.voidps.type.random
 import java.util.concurrent.TimeUnit
 
 class PlayerDeath : Script {
+    private val maxNpcSize by lazy { NPCDefinitions.definitions.maxOf { it.size } }
 
     val respawnTile: Tile
         get() = Tile(Settings["world.home.x", 0], Settings["world.home.y", 0], Settings["world.home.level", 0])
@@ -65,6 +69,8 @@ class PlayerDeath : Script {
             if (to > 0 || queue.contains("death")) {
                 return@levelChanged
             }
+            // The queued death action runs after combat cleanup, which can clear the target.
+            val deathOpponent = attacker.takeIf { underAttack } ?: target
             dead = true
             // Timer cleanup clears the skull and active prayer book before loot is dropped.
             val protectedCount = ItemsKeptOnDeath.protectedCount(this)
@@ -83,7 +89,7 @@ class PlayerDeath : Script {
                 }
                 val tile = tile.copy()
                 set("death_tile", tile)
-                deathPrayers(this)
+                deathPrayers(this, deathOpponent)
                 message("Oh dear, you are dead!")
                 anim("human_death")
                 queue.clear()
@@ -239,33 +245,32 @@ class PlayerDeath : Script {
     /**
      * Death prayers use the explicit deathPrayer combat exception without reviving the source.
      */
-    fun deathPrayers(source: Player) {
+    fun deathPrayers(source: Player, opponent: Character?) {
         if (!source.praying("retribution") && !source.praying("wrath")) {
             return
         }
-        retribution(source)
-        wrath(source)
+        retribution(source, opponent)
+        wrath(source, opponent)
     }
 
-    fun retribution(source: Player) {
+    fun retribution(source: Player, opponent: Character?) {
         if (!source.praying("retribution")) {
             return
         }
         source.gfx("retribution")
         val maxHit = (source.levels.getMax(Skill.Prayer) * 2.5).toInt()
-        val target = source.target
         for (direction in Direction.all) {
             val tile = source.tile.add(direction)
             if (source.inMultiCombat) {
                 hitCharacters(tile, source, maxHit)
-            } else if (target?.tile == tile) {
-                if (Target.attackable(source, target, message = false, deathPrayer = true)) target.directHit(source, random.nextInt(maxHit), deathPrayer = true)
+            } else if (opponent?.tile == tile && Target.attackable(source, opponent, message = false, deathPrayer = true)) {
+                opponent.directHit(source, random.nextInt(maxHit), deathPrayer = true)
             }
             source.shoot("retribution_splash", tile, height = 30, endHeight = 30)
         }
     }
 
-    fun wrath(source: Player) {
+    fun wrath(source: Player, opponent: Character?) {
         if (!source.praying("wrath")) {
             return
         }
@@ -281,23 +286,41 @@ class PlayerDeath : Script {
         }
         val maxHit = (source.levels.getMax(Skill.Prayer) * 2.5).toInt()
         if (source.inMultiCombat) {
-            for (tile in Spiral.spiral(source.tile, 5)) {
-                hitCharacters(tile, source, maxHit)
+            for (tile in Spiral.spiral(source.tile, 2)) {
+                hitPlayers(tile, source, maxHit)
+            }
+            // NPC zone membership uses the south-west anchor, not the whole footprint.
+            val min = source.tile.copy(x = (source.tile.x - maxNpcSize - 1).coerceAtLeast(0), y = (source.tile.y - maxNpcSize - 1).coerceAtLeast(0)).zone
+            val max = source.tile.copy(x = (source.tile.x + 2).coerceAtMost(0x3fff), y = (source.tile.y + 2).coerceAtMost(0x3fff)).zone
+            for (x in min.x..max.x) {
+                for (y in min.y..max.y) {
+                    for (npc in NPCs.at(Zone(x, y, source.tile.level))) {
+                        if (withinWrath(source, npc) && Target.attackable(source, npc, message = false, deathPrayer = true)) {
+                            npc.directHit(source, Target.damageLimitModifiers(source, npc, random.nextInt(maxHit)), deathPrayer = true)
+                        }
+                    }
+                }
             }
         } else {
-            val target = source.target ?: return
-            if (source.tile.distanceTo(target.tile) <= 2) {
-                if (Target.attackable(source, target, message = false, deathPrayer = true)) target.directHit(source, random.nextInt(maxHit), deathPrayer = true)
+            if (opponent == null) return
+            if (withinWrath(source, opponent) && Target.attackable(source, opponent, message = false, deathPrayer = true)) {
+                opponent.directHit(source, Target.damageLimitModifiers(source, opponent, random.nextInt(maxHit)), deathPrayer = true)
             }
         }
     }
 
-    fun hitCharacters(tile: Tile, source: Player, maxHit: Int) {
+    private fun withinWrath(source: Player, target: Character): Boolean = source.tile.within(Distance.nearest(target.tile, target.size, target.size, source.tile), 2)
+
+    private fun hitPlayers(tile: Tile, source: Player, maxHit: Int) {
         for (player in Players.at(tile)) {
             if (Target.attackable(source, player, message = false, deathPrayer = true)) {
                 player.directHit(source, random.nextInt(maxHit), deathPrayer = true)
             }
         }
+    }
+
+    fun hitCharacters(tile: Tile, source: Player, maxHit: Int) {
+        hitPlayers(tile, source, maxHit)
         for (npc in NPCs.at(tile)) {
             if (Target.attackable(source, npc, message = false, deathPrayer = true)) {
                 npc.directHit(source, Target.damageLimitModifiers(source, npc, random.nextInt(maxHit)), deathPrayer = true)
