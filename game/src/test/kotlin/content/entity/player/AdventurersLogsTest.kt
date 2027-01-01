@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.DynamicTest.dynamicTest
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestFactory
+import world.gregs.voidps.engine.data.RecentEvent
 import world.gregs.voidps.engine.entity.character.player.skill.Skill
 
 internal class AdventurersLogsTest : WorldTest() {
@@ -39,5 +40,28 @@ internal class AdventurersLogsTest : WorldTest() {
         player.experience.set(Skill.Strength, 50_000_000.0)
 
         assertEquals("I now have at least 50,000,000 experience points in the Strength skill.", player.recentEvents.last().description)
+    }
+
+    @Test
+    fun `New milestones leave legacy events and stored experience unchanged`() {
+        val player = createPlayer()
+        player.experience.set(Skill.Strength, 999_999.9)
+        player.recentEvents.clear()
+        val legacy = RecentEvent(
+            123,
+            "5000000XP in Strength",
+            "I now have at least 5,000,000 experience points in the Strength skill.",
+        )
+        player.recentEvents.add(legacy)
+
+        player.experience.set(Skill.Strength, 1_000_000.0)
+
+        val xpEvents = player.recentEvents.filter { "XP in" in it.title }
+        assertEquals(2, xpEvents.size)
+        assertEquals(legacy, xpEvents.first())
+        assertEquals("1000000XP in Strength", xpEvents.last().title)
+        assertEquals("I now have at least 1,000,000 experience points in the Strength skill.", xpEvents.last().description)
+        assertEquals(10_000_000, player.experience.direct(Skill.Strength))
+        assertEquals(1_000_000.0, player.experience.get(Skill.Strength))
     }
 }
