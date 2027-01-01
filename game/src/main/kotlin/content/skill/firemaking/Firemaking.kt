@@ -3,13 +3,13 @@ package content.skill.firemaking
 import content.entity.obj.door.Door.isDoor
 import content.skill.summoning.familiarBoost
 import world.gregs.voidps.engine.Script
-import world.gregs.voidps.engine.data.definition.Areas
 import world.gregs.voidps.engine.client.instruction.handle.interactFloorItem
 import world.gregs.voidps.engine.client.message
 import world.gregs.voidps.engine.client.ui.closeDialogue
 import world.gregs.voidps.engine.client.variable.remaining
 import world.gregs.voidps.engine.client.variable.start
 import world.gregs.voidps.engine.data.config.RowDefinition
+import world.gregs.voidps.engine.data.definition.Areas
 import world.gregs.voidps.engine.data.definition.Rows
 import world.gregs.voidps.engine.data.definition.Tables
 import world.gregs.voidps.engine.entity.character.player.Player
