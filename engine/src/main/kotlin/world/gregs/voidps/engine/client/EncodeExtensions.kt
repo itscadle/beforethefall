@@ -198,6 +198,9 @@ fun Player.shakeCamera(
     speed: Int = 0,
 ) = client?.shakeCamera(intensity, type, cycle, movement, speed) ?: Unit
 
+/** Snap the camera to an angle in the existing 634 client. */
+fun Player.turnCamera(pitch: Int, yaw: Int) = client?.turnCamera(pitch, yaw) ?: Unit
+
 fun Player.clearCamera() = client?.clearCamera() ?: Unit
 
 enum class Minimap(val index: Int) {

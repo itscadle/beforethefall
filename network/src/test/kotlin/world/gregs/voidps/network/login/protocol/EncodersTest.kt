@@ -156,6 +156,16 @@ class EncodersTest {
         assertContentEquals(byteArrayOf(35, 11, 4, -65, 1, 0, 0, -1, 35), buffer)
     }
 
+    @Test
+    fun `Native force camera angle uses opcode 43 and four bytes`() = runTest {
+        val channel = ByteChannel(autoFlush = true)
+        val client = Client(channel, IsaacCipher(IntArray(4)), null, "")
+        client.turnCamera(300, 1536)
+        val buffer = ByteArray(channel.availableForRead)
+        channel.readAvailable(buffer)
+        assertContentEquals(byteArrayOf(43, -84, 1, 6, -128), buffer)
+    }
+
     private fun assertContentEquals(expected: ByteArray, actual: ByteArray) {
         assertEquals(expected.toList(), actual.toList())
     }

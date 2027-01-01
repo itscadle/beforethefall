@@ -4,6 +4,8 @@ import content.skill.melee.attackAnimation
 import world.gregs.voidps.engine.Script
 import world.gregs.voidps.engine.client.message
 import world.gregs.voidps.engine.data.definition.Areas
+import world.gregs.voidps.engine.data.definition.WeaponAnimationDefinitions
+import world.gregs.voidps.engine.data.definition.WeaponStyleDefinitions
 import world.gregs.voidps.engine.entity.character.areaSound
 import world.gregs.voidps.engine.entity.character.player.Players
 import world.gregs.voidps.engine.entity.character.player.skill.Skill
@@ -12,6 +14,7 @@ import world.gregs.voidps.engine.entity.character.sound
 import world.gregs.voidps.engine.entity.obj.GameObject
 import world.gregs.voidps.engine.entity.obj.GameObjects
 import world.gregs.voidps.engine.entity.obj.replace
+import world.gregs.voidps.engine.get
 import world.gregs.voidps.engine.timer.Timer
 import world.gregs.voidps.type.Tile
 import world.gregs.voidps.type.random
@@ -81,7 +84,7 @@ class DummyRoom : Script {
             }
             set("warriors_guild_dummy_round", round)
             val wanted = target.id.removePrefix("warriors_guild_dummy_")
-            anim(attackAnimation())
+            anim(attackAnimation(get<WeaponAnimationDefinitions>(), get<WeaponStyleDefinitions>()))
             if (get("attack_style", "") != wanted && get("combat_style", "") != wanted) {
                 gfx("warriors_guild_stunned")
                 sound("stunned")
