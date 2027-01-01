@@ -26,6 +26,27 @@ class BotAllocationCompatibilityTest : WorldTest() {
     }
 
     @Test
+    fun `Stealing Creation refill honours legacy team size and explicit allocation counts`() {
+        val keys = listOf("stealingCreation.botTeamSize", "stealingCreation.botDifficulty", "bots.minigame.stealing_creation.max", "bots.minigame.stealing_creation.count", "bots.minigame.stealing_creation_hard.count")
+        val original = keys.associateWith { Settings[it, ""] }
+        try {
+            Settings.load(mapOf("stealingCreation.botTeamSize" to "16", "stealingCreation.botDifficulty" to "normal", "bots.minigame.stealing_creation.max" to "32", "bots.minigame.stealing_creation.count" to "", "bots.minigame.stealing_creation_hard.count" to ""))
+            assertEquals(32, BotSpawns.get("stealing_creation").count)
+            assertEquals(0, BotSpawns.get("stealing_creation_hard").count)
+            assertTrue(BotSpawns.get("stealing_creation").config.refill)
+            Settings.load(mapOf("stealingCreation.botDifficulty" to "hard"))
+            assertEquals(0, BotSpawns.get("stealing_creation").count)
+            assertEquals(32, BotSpawns.get("stealing_creation_hard").count)
+            Settings.load(mapOf("bots.minigame.stealing_creation.max" to "12"))
+            assertEquals(12, BotSpawns.get("stealing_creation_hard").count)
+            Settings.load(mapOf("bots.minigame.stealing_creation_hard.count" to "0"))
+            assertEquals(0, BotSpawns.get("stealing_creation_hard").count)
+        } finally {
+            Settings.load(original)
+        }
+    }
+
+    @Test
     fun `Requests remain independent across content manager allocations and can be cancelled`() {
         BotCommands.cancelRequests()
         try {

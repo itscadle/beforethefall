@@ -19,9 +19,15 @@ sealed class BotSpawnStrategy(val config: BotSpawnConfig) {
 
     // Native compatibility for worlds configured before the Stealing Creation refill allocation was introduced.
     private fun defaultCount(): Int {
-        if (id != "stealing_creation" && id != "stealing_creation_hard") return config.count
+        if (id != "stealing_creation" && id != "stealing_creation_hard") {
+            return config.count
+        }
         val hard = Settings["stealingCreation.botDifficulty", "normal"] == "hard"
-        return if (hard == (id == "stealing_creation_hard")) Settings["stealingCreation.botTeamSize", 16].coerceAtLeast(0) * 2 else 0
+        if (hard != (id == "stealing_creation_hard")) {
+            return 0
+        }
+        val fill = Settings["stealingCreation.botTeamSize", 16].coerceAtLeast(0) * 2
+        return minOf(fill, Settings["bots.minigame.stealing_creation.max", fill].coerceAtLeast(0))
     }
 
     val spawnSeconds: Int
