@@ -2,6 +2,7 @@ package content.bot.behaviour.action
 
 import content.bot.Bot
 import content.bot.BotManager
+import content.bot.allocation.BotSpawns
 import content.bot.behaviour.BehaviourFrame
 import content.bot.behaviour.BehaviourState
 import content.bot.behaviour.BotWorld
@@ -106,8 +107,26 @@ data object BotPohHosting : BotAction {
         val host = bot.role == "poh_host"
         val guest = bot.role == "poh_guest"
         val benchOnly = bot.role == "poh_social"
+        // Each enabled house reserves two of its ordinary guest slots, not two extra bots.
+        // Preparing a replacement after a guest leaves fills the missing floor reservation.
+        val reserved = if (guest && (BotSpawns.getOrNull(bot.allocation ?: "")?.count ?: 0) > 0) {
+            player.get<Int>("poh_bomber_task") ?: listOf(3, 4).firstOrNull { task -> peers.none { it !== bot && it.player["poh_bomber_task", -1] == task } }
+        } else {
+            null
+        }
+        if (reserved != null) {
+            player["poh_bomber_task"] = reserved
+        }
+        val task = player["poh_bomber_task", seed % 6]
+        val combatOutfit = COMBAT_OUTFITS[(seed / 6) % COMBAT_OUTFITS.size]
+        val dharok = guest && (reserved != null || task >= 3 && combatOutfit[EquipSlot.Weapon] == "dharoks_greataxe")
+        val dungeonBomber = dharok && task >= 4
         val combat = if (host) {
             99
+        } else if (dungeonBomber) {
+            95 + seed % 5
+        } else if (dharok) {
+            80 + seed % 10
         } else if (guest) {
             70 + seed % 30
         } else {
@@ -136,7 +155,8 @@ data object BotPohHosting : BotAction {
         val outfit = when {
             host -> HOST_OUTFIT
             advertiser -> SOCIAL_OUTFITS[(slot + if (bot.allocation == "poh_hosting_yanille") 0 else 3) % SOCIAL_OUTFITS.size]
-            !benchOnly && seed % 6 >= 3 -> COMBAT_OUTFITS[(seed / 6) % COMBAT_OUTFITS.size]
+            dharok -> DHAROK_OUTFIT
+            !benchOnly && task >= 3 -> combatOutfit
             else -> SOCIAL_OUTFITS[(seed / 6) % SOCIAL_OUTFITS.size]
         }
         player.equipment.transaction {
@@ -154,13 +174,15 @@ data object BotPohHosting : BotAction {
             }
         }
         if (guest) player["auto_retaliate"] = true
-        if (guest && seed % 6 >= 3) {
+        if (guest && task >= 3) {
             val main = outfit[EquipSlot.Weapon]
             val (special, energy) = SPECIAL_WEAPONS[(seed / 6 / COMBAT_OUTFITS.size) % SPECIAL_WEAPONS.size]
             if (main == "dharoks_greataxe") {
-                player["poh_death_prayer"] = if (seed / 6 % 2 == 0) "wrath" else "retribution"
-                player.experience.set(Skill.Prayer, Level.experience(Skill.Prayer, 99))
-                player.levels.set(Skill.Prayer, 99)
+                // Main-floor fighters use normal prayers; dungeon fighters use curses.
+                player["poh_death_prayer"] = if (task == 3) "retribution" else "wrath"
+                val prayer = if (dungeonBomber) 99 else 85 + seed % 10
+                player.experience.set(Skill.Prayer, Level.experience(Skill.Prayer, prayer))
+                player.levels.set(Skill.Prayer, prayer)
             } else if (main == "karils_crossbow") {
                 player.equipment.transaction { set(EquipSlot.Ammo.index, Item("bolt_rack", 500)) }
             } else if (main != null && ItemDefinitions.getOrNull(special) != null) {
@@ -169,7 +191,6 @@ data object BotPohHosting : BotAction {
                 player["poh_main_weapon"] = main
                 player["poh_spec_weapon"] = spec
                 player["poh_spec_energy"] = if (spec == special) energy else 250
-                val task = seed % 6
                 val rackFighters = peers.count { it.role == "poh_guest" && it.player.get<String>("poh_fun_weapon") != null }
                 if ((task == 3 || (task == 4 && seed / 6 % 3 != 0)) && rackFighters < 2) {
                     player["poh_fun_weapon"] = FUN_WEAPONS[if (rackFighters == 0) seed / 6 % 2 else 2]
@@ -381,7 +402,7 @@ data object BotPohHosting : BotAction {
     private fun visit(player: Player, host: Player, location: String, world: BotWorld, benchOnly: Boolean = false) {
         val tick = GameLoop.tick
         val seed = player.accountName.hashCode().absoluteValue
-        val task = if (benchOnly) 2 else seed % 6 // Prayer, social, upstairs and downstairs combat, and trapdoor guests.
+        val task = if (benchOnly) 2 else player["poh_bomber_task", seed % 6] // Prayer, social, upstairs and downstairs combat, and trapdoor guests.
         val social = benchOnly || (task == 2 && seed / 6 % 3 == 0)
         val exit = Tables.tile("house_locations.$location.exit")
         if (player.houseOwner() !== host) {
@@ -502,7 +523,7 @@ data object BotPohHosting : BotAction {
             objects(base, HousePartyLayout.entrance).firstOrNull { it.id == "dungeon_entrance" }?.let { interact(player, it, "Enter", world) }
             return
         }
-        if (dungeon && seed / 6 % 3 == 0) {
+        if (dungeon && !player.contains("poh_bomber_task") && seed / 6 % 3 == 0) {
             hallFight(player, host, base, world)
             return
         }
@@ -588,13 +609,13 @@ data object BotPohHosting : BotAction {
     private fun recoverRingAfterDeath(player: Player, host: Player, world: BotWorld): Boolean {
         if (player["poh_ring_respawn_until", 0] == 0) return false
         val seed = player.accountName.hashCode().absoluteValue
-        val task = seed % 6
+        val task = player["poh_bomber_task", seed % 6]
         val base = host.houseBase()
         val ring = if (task == 3) HousePartyLayout.groundRing else HousePartyLayout.dungeonRing
         if (player.houseOwner() !== host ||
             base == null ||
             task < 3 ||
-            (task >= 4 && seed / 6 % 3 == 0) ||
+            (task >= 4 && !player.contains("poh_bomber_task") && seed / 6 % 3 == 0) ||
             player.tile.zone != roomZone(base, ring) ||
             player["house_ring", ""] == "combat"
         ) {
@@ -1013,6 +1034,7 @@ data object BotPohHosting : BotAction {
         mapOf(EquipSlot.Hat to "white_partyhat", EquipSlot.Chest to "monks_robe_top", EquipSlot.Legs to "monks_robe_bottom", EquipSlot.Cape to "construction_cape"),
         mapOf(EquipSlot.Hat to "guthans_helm", EquipSlot.Chest to "guthans_platebody", EquipSlot.Legs to "guthans_chainskirt"),
     )
+    private val DHAROK_OUTFIT = mapOf(EquipSlot.Hat to "dharoks_helm", EquipSlot.Chest to "dharoks_platebody", EquipSlot.Legs to "dharoks_platelegs", EquipSlot.Weapon to "dharoks_greataxe")
     private val COMBAT_OUTFITS = listOf(
         mapOf(EquipSlot.Hat to "rune_full_helm", EquipSlot.Chest to "rune_platebody", EquipSlot.Legs to "rune_platelegs", EquipSlot.Weapon to "rune_scimitar"),
         mapOf(EquipSlot.Hat to "helm_of_neitiznot", EquipSlot.Chest to "dragon_chainbody", EquipSlot.Legs to "dragon_platelegs", EquipSlot.Weapon to "dragon_scimitar"),
@@ -1023,7 +1045,7 @@ data object BotPohHosting : BotAction {
         mapOf(EquipSlot.Hat to "guthans_helm", EquipSlot.Chest to "guthans_platebody", EquipSlot.Legs to "guthans_chainskirt", EquipSlot.Weapon to "dragon_mace"),
         mapOf(EquipSlot.Hat to "rune_full_helm", EquipSlot.Chest to "granite_body", EquipSlot.Legs to "granite_legs", EquipSlot.Weapon to "rune_2h_sword"),
         mapOf(EquipSlot.Hat to "berserker_helm", EquipSlot.Chest to "proselyte_hauberk", EquipSlot.Legs to "proselyte_cuisse", EquipSlot.Weapon to "dragon_battleaxe"),
-        mapOf(EquipSlot.Hat to "dharoks_helm", EquipSlot.Chest to "dharoks_platebody", EquipSlot.Legs to "dharoks_platelegs", EquipSlot.Weapon to "dharoks_greataxe"),
+        DHAROK_OUTFIT,
         mapOf(EquipSlot.Hat to "veracs_helm", EquipSlot.Chest to "veracs_brassard", EquipSlot.Legs to "veracs_plateskirt", EquipSlot.Weapon to "veracs_flail"),
         mapOf(EquipSlot.Hat to "torags_helm", EquipSlot.Chest to "torags_platebody", EquipSlot.Legs to "torags_platelegs", EquipSlot.Weapon to "torags_hammers"),
         mapOf(EquipSlot.Hat to "guthans_helm", EquipSlot.Chest to "guthans_platebody", EquipSlot.Legs to "guthans_chainskirt", EquipSlot.Weapon to "guthans_warspear"),

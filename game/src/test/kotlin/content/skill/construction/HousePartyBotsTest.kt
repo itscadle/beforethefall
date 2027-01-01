@@ -10,6 +10,7 @@ import content.bot.allocation.BotWeightedSpawn
 import content.bot.behaviour.BehaviourFrame
 import content.bot.behaviour.BotGameWorld
 import content.bot.behaviour.action.BotPohHosting
+import content.bot.behaviour.action.BotPray
 import content.entity.combat.attacker
 import content.entity.combat.damageDealers
 import content.entity.combat.hit.Damage
@@ -33,6 +34,8 @@ import content.skill.construction.HouseRooms.houseRoomIds
 import content.skill.construction.HouseRooms.houseRoomPositions
 import content.skill.prayer.PrayerConfigs
 import content.skill.prayer.getActivePrayerVarKey
+import content.skill.prayer.isCurses
+import content.skill.prayer.praying
 import content.social.chat.ChatHistory
 import objectOption
 import org.junit.jupiter.api.Test
@@ -211,6 +214,7 @@ class HousePartyBotsTest : WorldTest() {
             for (allocation in HousePartyBots.ALLOCATIONS) {
                 val members = manager.bots.filter { it.allocation == allocation }
                 assertEquals(60, members.size, "Actual allocation $allocation")
+                assertEquals(listOf(3, 4), members.mapNotNull { it.player.get<Int>("poh_bomber_task") }.sorted())
                 val rackWeapons = members.mapNotNull { it.player.get<String>("poh_fun_weapon") }
                 assertEquals(2, rackWeapons.size, "Only two guests should be rack fighters.")
                 assertTrue(rackWeapons.contains("wooden_sword") && rackWeapons.any { it.startsWith("boxing_gloves") })
@@ -923,7 +927,7 @@ class HousePartyBotsTest : WorldTest() {
     fun `Prepared Dharok guest has native low life point damage bonus including worn degraded gear`() {
         val name = (0..200).map { "dhbomber$it" }.first {
             val seed = it.hashCode().absoluteValue
-            seed % 6 >= 3 && seed / 6 % 14 == 9
+            seed % 6 == 3 && seed / 6 % 14 == 9
         }
         val guest = member("rimmington", "poh_guest", name)
         val target = createPlayer(emptyTile)
@@ -1043,6 +1047,86 @@ class HousePartyBotsTest : WorldTest() {
             bomber.leaveHouse()
             human.leaveHouse()
             ownerCleanup(host)
+        }
+    }
+
+    @Test
+    fun `Both houses route Dharok guests with the correct death prayer to each combat floor`() {
+        for (location in listOf("rimmington", "yanille")) {
+            settings.setProperty("bots.poh.enabled", "true")
+            settings.setProperty("bots.poh.$location.count", "60")
+            val host = member(location, "poh_host")
+            val guests = mutableListOf<Bot>()
+            try {
+                act(host)
+                val base = assertNotNull(host.player.houseBase())
+                val reached = mutableSetOf<Int>()
+                val lowLifeMaxHits = mutableListOf<Int>()
+                for (task in listOf(3, 4)) {
+                    // These names would not ordinarily be combat-role guests.
+                    val name = (0..200).map { "${location.take(3)}b${task}_$it" }.first { it.hashCode().absoluteValue % 6 < 3 }
+                    val guest = member(location, "poh_guest", name).also(guests::add)
+                    val player = guest.player
+                    player.experience.player = player
+                    player.levels.link(player, PlayerLevels(player.experience))
+                    act(guest)
+                    val prayer = if (task == 3) "retribution" else "wrath"
+                    assertEquals(task, player["poh_bomber_task", -1])
+                    assertEquals(prayer, player["poh_death_prayer", ""])
+                    assertTrue(player["dharoks_set_effect", false])
+                    val expectedLevel = if (task == 3) 80..89 else 95..99
+                    val expectedPrayer = if (task == 3) 85..94 else 99..99
+                    for (skill in listOf(Skill.Attack, Skill.Strength, Skill.Defence)) {
+                        assertTrue(player.levels.get(skill) in expectedLevel)
+                        assertEquals(player.levels.get(skill), player.levels.getMax(skill))
+                    }
+                    assertTrue(player.levels.getMax(Skill.Constitution) in (expectedLevel.first * 10)..(expectedLevel.last * 10))
+                    assertTrue(player.levels.getMax(Skill.Prayer) in expectedPrayer)
+                    assertEquals(player.levels.getMax(Skill.Prayer), player.levels.get(Skill.Prayer))
+                    val weapon = player.equipped(EquipSlot.Weapon)
+                    val maxLife = player.levels.getMax(Skill.Constitution)
+                    val raw = Damage.maximum(player, host.player, "slash", weapon)
+                    val full = Damage.modify(player, host.player, "slash", raw, weapon, "")
+                    player.levels.set(Skill.Constitution, 10)
+                    val low = Damage.modify(player, host.player, "slash", raw, weapon, "")
+                    assertTrue(low > full)
+                    lowLifeMaxHits.add(low)
+                    player.levels.set(Skill.Constitution, maxLife)
+                    val activity = assertNotNull(get<BotManager>().activity("poh_hosting"))
+                    BotPray(prayer).update(guest, BotGameWorld(), BehaviourFrame(activity))
+                    assertEquals(task == 4, player.isCurses())
+                    assertTrue(player.praying(prayer))
+                }
+                assertTrue(lowLifeMaxHits[1] > lowLifeMaxHits[0])
+                repeat(160) {
+                    act(host)
+                    guests.forEach(::act)
+                    tick()
+                    for ((index, guest) in guests.withIndex()) {
+                        val player = guest.player
+                        val ring = if (index == 0) HousePartyLayout.groundRing else HousePartyLayout.dungeonRing
+                        if (player.tile.zone == roomZone(base, ring) && player["house_ring", ""] == "combat") {
+                            reached.add(index)
+                        }
+                    }
+                }
+                assertEquals(setOf(0, 1), reached, "$location must have an upstairs Retribution and a downstairs Wrath guest")
+                val ordinary = member(location, "poh_guest", (0..200).map { "${location.take(3)}ordinary$it" }.first { it.hashCode().absoluteValue % 6 < 3 }).also(guests::add)
+                act(ordinary)
+                assertFalse(ordinary.player.contains("poh_bomber_task"))
+                assertFalse(ordinary.player.contains("poh_death_prayer"))
+                val departed = guests.removeAt(0)
+                ownerCleanup(departed)
+                val replacement = member(location, "poh_guest", "${location.take(3)}replacement").also(guests::add)
+                act(replacement)
+                assertEquals(3, replacement.player["poh_bomber_task", -1])
+                assertEquals(listOf(3, 4), guests.mapNotNull { it.player.get<Int>("poh_bomber_task") }.sorted())
+            } finally {
+                guests.reversed().forEach(::ownerCleanup)
+                ownerCleanup(host)
+                settings.setProperty("bots.poh.$location.count", "0")
+                settings.setProperty("bots.poh.enabled", "false")
+            }
         }
     }
     private fun ownerCleanup(bot: Bot) {
