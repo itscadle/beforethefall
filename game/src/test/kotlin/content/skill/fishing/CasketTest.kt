@@ -8,6 +8,7 @@ import world.gregs.voidps.engine.inv.inventory
 import world.gregs.voidps.type.Tile
 import world.gregs.voidps.type.setRandom
 import kotlin.random.Random
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -46,5 +47,7 @@ class CasketTest : WorldTest() {
         assertFalse(first)
         assertFalse(player.inventory.contains("casket"))
         assertTrue(player.inventory.contains("coins"))
+        assertEquals(1, player.inventory.items.count { it.id.startsWith("clue_scroll_") })
+        assertTrue(player.inventory.contains("clue_scroll_easy"))
     }
 }
