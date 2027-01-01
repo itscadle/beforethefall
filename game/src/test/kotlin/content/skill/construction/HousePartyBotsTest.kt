@@ -37,9 +37,11 @@ import content.skill.prayer.getActivePrayerVarKey
 import content.skill.prayer.isCurses
 import content.skill.prayer.praying
 import content.social.chat.ChatHistory
+import kotlinx.coroutines.runBlocking
 import objectOption
 import org.junit.jupiter.api.Test
 import playerOption
+import world.gregs.voidps.engine.Contexts
 import world.gregs.voidps.engine.GameLoop
 import world.gregs.voidps.engine.data.SettingsReload
 import world.gregs.voidps.engine.data.definition.Tables
@@ -203,7 +205,7 @@ class HousePartyBotsTest : WorldTest() {
         SettingsReload.now()
         try {
             var remaining = 700
-            while (manager.bots.count { it.allocation in HousePartyBots.ALLOCATIONS } < 120 && remaining-- > 0) {
+            while (runBlocking(Contexts.Game) { manager.bots.count { it.allocation in HousePartyBots.ALLOCATIONS } } < 120 && remaining-- > 0) {
                 tick()
                 Thread.sleep(8)
             }
@@ -212,7 +214,7 @@ class HousePartyBotsTest : WorldTest() {
                 Thread.sleep(4)
             }
             for (allocation in HousePartyBots.ALLOCATIONS) {
-                val members = manager.bots.filter { it.allocation == allocation }
+                val members = runBlocking(Contexts.Game) { manager.bots.filter { it.allocation == allocation } }
                 assertEquals(60, members.size, "Actual allocation $allocation")
                 assertEquals(listOf(3, 4), members.mapNotNull { it.player.get<Int>("poh_bomber_task") }.sorted())
                 assertEquals(listOf("retribution", "wrath"), members.mapNotNull { it.player.get<String>("poh_death_prayer") }.sorted())
