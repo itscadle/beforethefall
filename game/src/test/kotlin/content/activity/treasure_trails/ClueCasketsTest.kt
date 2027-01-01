@@ -88,9 +88,13 @@ class ClueCasketsTest : WorldTest() {
         assertTrue(table.collect(rewards, null, 1, stopOnEmptySelection = true))
         assertEquals(listOf(ItemDrop("coins")), rewards)
 
-        // Existing drop tables keep their original selection semantics.
+        // #1422 makes the corrected selection behavior the default for native drops.
         rewards.clear()
-        assertTrue(table.collect(rewards, null, 0))
+        assertFalse(table.collect(rewards, null, 0))
+        assertTrue(rewards.isEmpty())
+
+        // Explicit legacy compatibility remains available when requested.
+        assertTrue(table.collect(rewards, null, 0, stopOnEmptySelection = false))
         assertEquals(listOf(ItemDrop("coins")), rewards)
     }
 
