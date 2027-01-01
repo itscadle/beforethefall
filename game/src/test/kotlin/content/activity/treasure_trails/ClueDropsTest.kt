@@ -90,6 +90,11 @@ class ClueDropsTest : WorldTest() {
         for (id in listOf("chicken_drop_table", "cow_drop_table", "human_pickpocket", "guard_pickpocket", "hero_pickpocket", "gnome_pickpocket")) {
             assertEquals(0.0, chance(drops.getValue(id), "clue_scroll_"), id)
         }
+        for (type in listOf("baby", "young", "gourmet", "earth", "essence", "eclectic", "nature", "magpie", "ninja")) {
+            for (id in listOf("${type}_impling_drop_table", "${type}_impling_jar_drop_table")) {
+                assertEquals(0.0, chance(drops.getValue(id), "clue_scroll_"), id)
+            }
+        }
         assertTrue(chance(drops.getValue("ham_member_pickpocket"), "clue_scroll_easy") > 0.0)
     }
 

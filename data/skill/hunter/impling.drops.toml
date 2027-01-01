@@ -1,3 +1,5 @@
+# Clue scrolls from implings are post-era (21 April 2016 OSRS update).
+# https://forums.rs/en/380%2C381%2C285%2C65782103.html
 [impling_jar]
 roll = 100
 drops = [
@@ -57,14 +59,12 @@ type = "all"
 drops = [
     { table = "impling_jar" },
     { table = "baby_impling_jar_secondary" },
-    { table = "baby_impling_jar_tertiary" },
 ]
 
 [baby_impling_drop_table]
 type = "all"
 drops = [
     { table = "baby_impling_jar_secondary" },
-    { table = "baby_impling_jar_tertiary" },
 ]
 
 [baby_impling_jar_secondary]
@@ -91,25 +91,17 @@ drops = [
     { id = "soft_clay" },
 ]
 
-[baby_impling_jar_tertiary]
-roll = 100
-drops = [
-    { table = "easy_clue_scroll" },
-]
-
 [young_impling_jar_drop_table]
 type = "all"
 drops = [
     { table = "impling_jar" },
     { table = "young_impling_jar_secondary" },
-    { table = "young_impling_jar_tertiary" },
 ]
 
 [young_impling_drop_table]
 type = "all"
 drops = [
     { table = "young_impling_jar_secondary" },
-    { table = "young_impling_jar_tertiary" },
 ]
 
 [young_impling_jar_secondary]
@@ -136,25 +128,17 @@ drops = [
     { id = "jangerberries" },
 ]
 
-[young_impling_jar_tertiary]
-roll = 50
-drops = [
-    { table = "easy_clue_scroll" },
-]
-
 [gourmet_impling_jar_drop_table]
 type = "all"
 drops = [
     { table = "impling_jar" },
     { table = "gourmet_impling_jar_secondary" },
-    { table = "gourmet_impling_jar_tertiary" },
 ]
 
 [gourmet_impling_drop_table]
 type = "all"
 drops = [
     { table = "gourmet_impling_jar_secondary" },
-    { table = "gourmet_impling_jar_tertiary" },
 ]
 
 [gourmet_impling_jar_secondary]
@@ -181,25 +165,17 @@ drops = [
     { id = "cooked_karambwan_noted", amount = 2, chance = 5 },
 ]
 
-[gourmet_impling_jar_tertiary]
-roll = 25
-drops = [
-    { table = "easy_clue_scroll" },
-]
-
 [earth_impling_jar_drop_table]
 type = "all"
 drops = [
     { table = "impling_jar" },
     { table = "earth_impling_jar_secondary" },
-    { table = "earth_impling_jar_tertiary" },
 ]
 
 [earth_impling_drop_table]
 type = "all"
 drops = [
     { table = "earth_impling_jar_secondary" },
-    { table = "earth_impling_jar_tertiary" },
 ]
 
 [earth_impling_jar_secondary]
@@ -226,25 +202,17 @@ drops = [
     { id = "ruby" },
 ]
 
-[earth_impling_jar_tertiary]
-roll = 100
-drops = [
-    { table = "medium_clue_scroll" },
-]
-
 [essence_impling_jar_drop_table]
 type = "all"
 drops = [
     { table = "impling_jar" },
     { table = "essence_impling_jar_secondary" },
-    { table = "essence_impling_jar_tertiary" },
 ]
 
 [essence_impling_drop_table]
 type = "all"
 drops = [
     { table = "essence_impling_jar_secondary" },
-    { table = "essence_impling_jar_tertiary" },
 ]
 
 [essence_impling_jar_secondary]
@@ -271,25 +239,17 @@ drops = [
     { id = "nature_rune", amount = 13 },
 ]
 
-[essence_impling_jar_tertiary]
-roll = 50
-drops = [
-    { table = "medium_clue_scroll" },
-]
-
 [eclectic_impling_jar_drop_table]
 type = "all"
 drops = [
     { table = "impling_jar" },
     { table = "eclectic_impling_jar_secondary" },
-    { table = "eclectic_impling_jar_tertiary" },
 ]
 
 [eclectic_impling_drop_table]
 type = "all"
 drops = [
     { table = "eclectic_impling_jar_secondary" },
-    { table = "eclectic_impling_jar_tertiary" },
 ]
 
 [eclectic_impling_jar_secondary]
@@ -314,12 +274,6 @@ drops = [
     { id = "wild_pie" },
     { id = "watermelon_seed", amount = 3 },
     { id = "diamond" },
-]
-
-[eclectic_impling_jar_tertiary]
-roll = 25
-drops = [
-    { table = "medium_clue_scroll" },
 ]
 
 [spirit_impling_jar_drop_table]
@@ -413,14 +367,12 @@ type = "all"
 drops = [
     { table = "impling_jar" },
     { table = "nature_impling_jar_secondary" },
-    { table = "nature_impling_jar_tertiary" },
 ]
 
 [nature_impling_drop_table]
 type = "all"
 drops = [
     { table = "nature_impling_jar_secondary" },
-    { table = "nature_impling_jar_tertiary" },
 ]
 
 [nature_impling_jar_secondary]
@@ -447,25 +399,17 @@ drops = [
     { id = "dwarf_weed_seed" },
 ]
 
-[nature_impling_jar_tertiary]
-roll = 100
-drops = [
-    { table = "hard_clue_scroll" },
-]
-
 [magpie_impling_jar_drop_table]
 type = "all"
 drops = [
     { table = "impling_jar" },
     { table = "magpie_impling_jar_secondary" },
-    { table = "magpie_impling_jar_tertiary" },
 ]
 
 [magpie_impling_drop_table]
 type = "all"
 drops = [
     { table = "magpie_impling_jar_secondary" },
-    { table = "magpie_impling_jar_tertiary" },
 ]
 
 [magpie_impling_jar_secondary]
@@ -493,25 +437,17 @@ drops = [
     { id = "sinister_key" },
 ]
 
-[magpie_impling_jar_tertiary]
-roll = 50
-drops = [
-    { table = "hard_clue_scroll" },
-]
-
 [ninja_impling_jar_drop_table]
 type = "all"
 drops = [
     { table = "impling_jar" },
     { table = "ninja_impling_jar_secondary" },
-    { table = "ninja_impling_jar_tertiary" },
 ]
 
 [ninja_impling_drop_table]
 type = "all"
 drops = [
     { table = "ninja_impling_jar_secondary" },
-    { table = "ninja_impling_jar_tertiary" },
 ]
 
 [ninja_impling_jar_secondary]
@@ -536,12 +472,6 @@ drops = [
     { id = "prayer_potion_3_noted", amount = 4 },
     { id = "weapon_poison+_noted", amount = 4 },
     { id = "dagannoth_hide_noted", amount = 3 },
-]
-
-[ninja_impling_jar_tertiary]
-roll = 25
-drops = [
-    { table = "hard_clue_scroll" },
 ]
 
 [pirate_impling_jar_drop_table]
