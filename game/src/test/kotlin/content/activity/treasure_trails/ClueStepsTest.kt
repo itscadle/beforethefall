@@ -84,6 +84,8 @@ class ClueStepsTest : WorldTest() {
 
     @Test
     fun `People are in the world to talk to`() = problems {
+        // In this engine revision the spawn loader queues NPCs for registration.
+        NPCs.run()
         val spawned = NPCs.mapTo(mutableSetOf()) { it.id }
         for (row in rows.filter { it.string("type") == "npc" }) {
             val npc = row.npc("npc")
