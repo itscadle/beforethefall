@@ -98,7 +98,8 @@ drops = [
 ]
 
 [hero_pickpocket]
-roll = 2331
+# Pre-EoC pickpocket loot excludes elite clues (see https://wiki.darkan.org/Hero).
+roll = 2330
 drops = [
     { id = "coins", amount = 300, chance = 1050 },
     { id = "coins", amount = 200, chance = 1050 },
@@ -108,7 +109,6 @@ drops = [
     { id = "diamond", chance = 10 },
     { id = "fire_orb", chance = 20 },
     { id = "gold_ore", chance = 10 },
-    { table = "elite_clue_scroll" },
 ]
 [woman_drop_table]
 type = "all"
@@ -199,7 +199,8 @@ type = "all"
 drops = [
     { id = "bones" },
     { table = "paladin_secondary" },
-    { table = "easy_clue_scroll", roll = 32 },
+    # https://2011.rs/kb/treasure_trails lists Paladins under medium clues; retain the existing roll.
+    { table = "medium_clue_scroll", roll = 32 },
 ]
 
 [paladin_secondary]

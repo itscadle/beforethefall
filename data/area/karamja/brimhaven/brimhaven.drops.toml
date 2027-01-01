@@ -3,6 +3,10 @@ type = "all"
 drops = [
     { id = "bones" },
     { table = "thief_secondary" },
+    # https://2011.rs/kb/treasure_trails and https://www.tip.it/runescape/bestiary/view/128-thief confirm easy.
+    # 1/128 is an estimate corroborated by https://oldschool.runescape.wiki/w/Thief and
+    # https://runescape.wiki/w/Sealed_clue_scroll_(easy), not a verified 2011 rate.
+    { table = "easy_clue_scroll", roll = 128 },
 ]
 
 [thief_secondary]

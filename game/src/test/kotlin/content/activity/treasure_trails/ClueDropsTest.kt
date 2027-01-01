@@ -2,6 +2,7 @@ package content.activity.treasure_trails
 
 import WorldTest
 import content.entity.combat.damageDealers
+import content.entity.player.bank.bank
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -33,6 +34,63 @@ class ClueDropsTest : WorldTest() {
             assertEquals(0, kills(player).count { it.startsWith("clue_scroll_") }, item)
             player.inventory.transaction { set(player.inventory.indexOf(item), null) }
         }
+    }
+
+    @Test
+    fun `Historically confirmed NPC variants drop their correct tier and respect any owned clue`() {
+        val drops = get<DropTables>()
+        val empty = createPlayer(tile)
+        val inventoryClue = createPlayer(tile)
+        val bankClue = createPlayer(tile)
+        assertTrue(inventoryClue.inventory.add("clue_scroll_easy"))
+        assertTrue(bankClue.bank.add("clue_scroll_elite"))
+        val sources = mapOf(
+            "paladin" to "medium",
+            "paladin_2" to "medium",
+            "thief_phoenix_gang" to "easy",
+            "thief_black_arm_gang" to "easy",
+            "thief_black_arm_gang_red" to "easy",
+            "thief_black_arm_gang_blonde" to "easy",
+            "thief_port_sarim" to "easy",
+            "thief_port_sarim_2" to "easy",
+            "thief_brimhaven" to "easy",
+            "al_kharid_warrior" to "easy",
+            "green_dragon" to "hard",
+            "green_dragon_1" to "hard",
+            "green_dragon_2" to "hard",
+            "green_dragon_3" to "hard",
+            "green_dragon_4" to "hard",
+            "cyclopse_hammer_steel" to "medium",
+            "cyclopse_club_lepard" to "medium",
+            "cyclopse_club" to "medium",
+            "cyclopse_hammer" to "hard",
+            "cyclopse_club_mohawk" to "hard",
+            "cyclopse_knife" to "hard",
+            "cyclossus" to "hard",
+        )
+        setRandom(object : Random() {
+            override fun nextBits(bitCount: Int) = 0
+        })
+        for ((npc, tier) in sources) {
+            val definition = NPCDefinitions.get(npc)
+            assertEquals(npc, definition.stringId)
+            val table = drops.getValue("${definition["drop_table", definition.stringId]}_drop_table")
+            val clues = table.roll(player = empty, multiplier = 1.0).filter { it.id.startsWith("clue_scroll_") }
+            assertEquals(1, clues.size, npc)
+            assertTrue(clues.single().id.startsWith("clue_scroll_$tier"), "$npc gave ${clues.single().id}")
+            for (player in listOf(inventoryClue, bankClue)) {
+                assertTrue(table.roll(player = player, multiplier = 1.0).none { it.id.startsWith("clue_scroll_") }, npc)
+            }
+        }
+    }
+
+    @Test
+    fun `Later clue sources do not appear in 2011 loot`() {
+        val drops = get<DropTables>()
+        for (id in listOf("chicken_drop_table", "cow_drop_table", "human_pickpocket", "guard_pickpocket", "hero_pickpocket", "gnome_pickpocket")) {
+            assertEquals(0.0, chance(drops.getValue(id), "clue_scroll_"), id)
+        }
+        assertTrue(chance(drops.getValue("ham_member_pickpocket"), "clue_scroll_easy") > 0.0)
     }
 
     @Test
